@@ -1,0 +1,151 @@
+<style>
+  #cl-motion-studies .study {
+    --bg:#180f0d;--panel:#261915;--border:#634132;--ink:#fff0e4;--muted:#d5b7a7;--copper:#ffc095;--signal:#ffb57d;--angle:-25deg;
+    min-height:430px;overflow:hidden;border:1px solid var(--border);border-radius:16px;padding:clamp(16px,4.5vw,30px);
+    color:var(--ink);background:radial-gradient(ellipse at 66% 17%,#64362788,transparent 67%),var(--bg);font:14px/1.45 system-ui,sans-serif
+  }
+  #cl-motion-studies .study * {box-sizing:border-box}
+  #cl-motion-studies h2,#cl-motion-studies p {margin:0;color:inherit}
+  #cl-motion-studies h2 {font-size:clamp(25px,5vw,43px);font-weight:750;letter-spacing:-.052em}
+  #cl-motion-studies h2 em {font-style:normal;color:var(--copper)}
+  #cl-motion-studies .subhead {color:var(--muted);font-size:13px;margin:1px 0 16px}
+  #cl-motion-studies .layout {display:grid;grid-template-columns:minmax(0,.87fr) minmax(0,1.13fr);gap:12px;align-items:start}
+  #cl-motion-studies .tools {display:grid;gap:7px}
+  #cl-motion-studies .tool {display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:49px;width:100%;text-align:left;padding:9px 11px;border:1px solid var(--border);border-radius:8px;color:var(--ink);background:var(--panel);font:650 13px/1.35 system-ui,sans-serif}
+  #cl-motion-studies .tool b {color:var(--signal);font-weight:500}
+  #cl-motion-studies .tool[aria-pressed=true] {border-color:var(--signal);box-shadow:inset 3px 0 var(--signal)}
+  #cl-motion-studies .tool:focus-visible,#cl-motion-studies .replay:focus-visible {outline:2px solid var(--copper);outline-offset:3px}
+  #cl-motion-studies .viewport {min-width:0;overflow:hidden;background:linear-gradient(152deg,#332019,#1b120f);border:1px solid var(--border);border-radius:10px}
+  #cl-motion-studies .stage {isolation:isolate;position:relative;min-height:115px;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at center,#6a3e2b94,transparent 72%),radial-gradient(#a475632c 1px,transparent 1px) 0 0/13px 13px}
+  #cl-motion-studies .copy {min-height:74px;border-top:1px solid var(--border);padding:9px 12px}
+  #cl-motion-studies .copy strong {display:block;color:var(--signal);font-size:13px}
+  #cl-motion-studies .copy p {font-size:12px;color:var(--muted);margin-top:3px}
+  #cl-motion-studies .replay {min-height:41px;margin-top:9px;padding:6px 12px;border:1px solid var(--border);border-radius:7px;color:var(--ink);background:var(--panel);font:650 12px system-ui,sans-serif}
+  #cl-motion-studies .robot {position:relative;z-index:2;width:59px;height:42px;border:1px solid #dba480;border-radius:15px 15px 12px 12px;background:linear-gradient(145deg,#a56d4e,#482a20 58%,#251713);box-shadow:inset 0 1px #fdd9bf90,0 9px 29px #130a08ad;transform-origin:center}
+  #cl-motion-studies .robot::before {content:"";position:absolute;width:2px;height:9px;bottom:100%;left:calc(50% - 1px);background:#c9906f}
+  #cl-motion-studies .robot::after {content:"";position:absolute;bottom:calc(100% + 7px);left:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:var(--signal);box-shadow:0 0 12px var(--signal)}
+  #cl-motion-studies .visor {position:absolute;inset:9px 6px 7px;border:1px solid #bd8565;border-radius:10px;background:linear-gradient(#21130f,#0e0908);box-shadow:inset 0 2px 6px #000}
+  #cl-motion-studies .eyes {position:absolute;inset:7px 9px;display:flex;justify-content:space-between}
+  #cl-motion-studies .eyes i {width:5px;height:7px;border-radius:3px;background:var(--signal);box-shadow:0 0 7px var(--signal)}
+  #cl-motion-studies .fx {position:absolute;inset:0;pointer-events:none}
+  #cl-motion-studies .lens .stage::before,#cl-motion-studies .lens .stage::after {content:"";position:absolute;width:93px;aspect-ratio:1;border-radius:50%;border:1px solid #dfa17e35}
+  #cl-motion-studies .lens .stage::after {width:150px;border-style:dashed}
+  #cl-motion-studies .lens .fx {inset:auto 16% auto 50%;height:26px;transform-origin:left center;transform:rotate(var(--angle));background:linear-gradient(90deg,#ffc69c88,transparent);clip-path:polygon(0 47%,100% 0,100% 100%,0 53%);opacity:0}
+  #cl-motion-studies .lens .moving .fx {animation:cl-lab-lens .82s ease-out both}
+  #cl-motion-studies .lens .moving .robot {animation:cl-lab-look .79s ease-in-out both}
+  #cl-motion-studies .track .layout {grid-template-columns:1fr}
+  #cl-motion-studies .track .tools {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #cl-motion-studies .track .stage {min-height:91px}
+  #cl-motion-studies .track .stage::before {content:"";position:absolute;inset:auto 10% 21px;height:1px;background:#ae785882;box-shadow:0 0 12px #e9a37b3b}
+  #cl-motion-studies .track .robot {position:absolute;top:21px;left:var(--pos,16.65%);transform:translateX(-50%);transition:left .62s cubic-bezier(.27,.88,.23,1)}
+  #cl-motion-studies .track .fx {inset:auto auto 20px var(--pos,16.65%);width:12px;height:3px;border-radius:50%;background:var(--signal);box-shadow:0 0 12px var(--signal);opacity:0}
+  #cl-motion-studies .track .moving .fx {animation:cl-lab-dock .66s ease-out both}
+  #cl-motion-studies .forge .fx {display:grid;grid-template-columns:repeat(4,10px);grid-template-rows:repeat(3,6px);align-content:center;justify-content:center;gap:5px}
+  #cl-motion-studies .forge .fx i {opacity:0;width:100%;height:100%;background:var(--signal);border-radius:2px;transform:translate(var(--dx),var(--dy))}
+  #cl-motion-studies .forge .moving .fx i {animation:cl-lab-particle .62s cubic-bezier(.2,.85,.3,1) both;animation-delay:var(--delay)}
+  #cl-motion-studies .forge .moving .robot {animation:cl-lab-forge .75s ease-out both}
+  #cl-motion-studies .moving .eyes {animation:cl-lab-blink .75s ease-in-out both}
+  #cl-motion-studies .moving .copy strong {animation:cl-lab-caption .32s .32s ease-out both}
+  @keyframes cl-lab-lens {0%{opacity:0;rotate:-18deg;scale:.42 1} 27%{opacity:1} 75%{opacity:.75;rotate:8deg;scale:1.08 1} 100%{opacity:0;rotate:10deg}}
+  @keyframes cl-lab-look {36%{transform:translateX(6px) rotate(9deg)} 69%{transform:translateX(2px) rotate(3deg)}}
+  @keyframes cl-lab-dock {0%,47%{opacity:0;scale:.5} 70%{opacity:1;scale:2.6} 100%{opacity:0;scale:5}}
+  @keyframes cl-lab-particle {0%{opacity:0} 26%,63%{opacity:1} 100%{transform:translate(0,0) scale(.25);opacity:0}}
+  @keyframes cl-lab-forge {0%,27%{transform:scale(.82);opacity:.18} 64%{transform:scale(1.07);opacity:1} 100%{transform:none;opacity:1}}
+  @keyframes cl-lab-blink {0%,50%,82%,100%{transform:scaleY(1)} 67%{transform:scaleY(.2)}}
+  @keyframes cl-lab-caption {from{opacity:.45;transform:translateY(3px)} to{opacity:1;transform:translateY(0)}}
+  @media(max-width:530px) {
+    #cl-motion-studies .study {min-height:495px}
+    #cl-motion-studies .layout {grid-template-columns:1fr}
+    #cl-motion-studies .track .tool {padding-inline:7px;overflow-wrap:anywhere}
+  }
+  @media(prefers-reduced-motion:reduce) {#cl-motion-studies .study * {animation:none!important;transition:none!important}}
+</style>
+<div id="cl-motion-studies" class="viz-carousel viz-dotted-background" aria-label="CyberLead AI robot motion concepts" data-previous-label="Предыдущий вариант" data-next-label="Следующий вариант">
+  <section class="study lens" data-variant="Copper Lens" aria-label="Copper Lens">
+    <h2>CyberLead <em>AI</em></h2><p class="subhead">Pre-flight checks</p><div class="slot"></div>
+  </section>
+  <section class="study track" data-variant="Audit Rail" aria-label="Audit Rail" hidden>
+    <h2>CyberLead <em>AI</em></h2><p class="subhead">Launch workspace</p><div class="slot"></div>
+  </section>
+  <section class="study forge" data-variant="Ember Assembly" aria-label="Ember Assembly" hidden>
+    <h2>CyberLead <em>AI</em></h2><p class="subhead">Outbound audit</p><div class="slot"></div>
+  </section>
+</div>
+<template id="cl-motion-study-template">
+  <div class="layout">
+    <div class="tools" aria-label="Audit functions">
+      <button type="button" class="tool" aria-pressed="true">Audit CSV <b aria-hidden="true">↗</b></button>
+      <button type="button" class="tool" aria-pressed="false">Check DNS <b aria-hidden="true">↗</b></button>
+      <button type="button" class="tool" aria-pressed="false">Dry Run <b aria-hidden="true">↗</b></button>
+    </div>
+    <div class="viewport">
+      <div class="stage" aria-hidden="true">
+        <div class="fx"></div>
+        <div class="robot"><span class="visor"><span class="eyes"><i></i><i></i></span></span></div>
+      </div>
+      <div class="copy" role="status"><strong></strong><p></p></div>
+    </div>
+  </div>
+  <button type="button" class="replay">Replay motion</button>
+</template>
+<script>
+  (() => {
+    const root = document.getElementById('cl-motion-studies');
+    const template = document.getElementById('cl-motion-study-template');
+    const actions = [
+      { title: 'Inspect the lead list', copy: 'Find duplicates, blocked contacts, and missing fields.', color: '#ffb57d', angle: -25 },
+      { title: 'Check sender records', copy: 'Inspect public SPF, DMARC, and MX records for a domain.', color: '#b9e7be', angle: 0 },
+      { title: 'Render a test email', copy: 'Fill template variables from Ready rows and flag blank values.', color: '#aee0f0', angle: 25 },
+    ];
+    for (const study of root.querySelectorAll('.study')) {
+      const slot = study.querySelector('.slot');
+      slot.append(template.content.cloneNode(true));
+      const buttons = [...slot.querySelectorAll('.tool')];
+      const replay = slot.querySelector('.replay');
+      const title = slot.querySelector('.copy strong');
+      const copy = slot.querySelector('.copy p');
+      const stage = slot.querySelector('.stage');
+      if (study.classList.contains('forge')) {
+        const field = stage.querySelector('.fx');
+        for (let index = 0; index < 12; index++) {
+          const particle = document.createElement('i');
+          const angle = index * Math.PI / 6;
+          particle.style.setProperty('--dx', Math.cos(angle) * (40 + index % 3 * 12) + 'px');
+          particle.style.setProperty('--dy', Math.sin(angle) * (24 + index % 3 * 8) + 'px');
+          particle.style.setProperty('--delay', index % 4 * 30 + 'ms');
+          field.append(particle);
+        }
+      }
+      let index = 0;
+      function play() {
+        slot.classList.remove('moving');
+        void slot.offsetWidth;
+        slot.classList.add('moving');
+      }
+      function choose(next, animate) {
+        const changed = index !== next;
+        index = next;
+        const action = actions[index];
+        study.style.setProperty('--signal', action.color);
+        study.style.setProperty('--angle', action.angle + 'deg');
+        stage.style.setProperty('--pos', ((2 * index + 1) * 100 / 6) + '%');
+        title.textContent = action.title;
+        copy.textContent = action.copy;
+        buttons.forEach((button, position) => button.setAttribute('aria-pressed', String(position === index)));
+        if (animate && changed) play();
+      }
+      buttons.forEach((button, position) => {
+        button.addEventListener('pointerenter', (event) => {
+          if (event.pointerType !== 'touch') choose(position, true);
+        });
+        button.addEventListener('focus', () => choose(position, true));
+        button.addEventListener('click', () => {
+          if (position === index) play();
+          else choose(position, true);
+        });
+      });
+      replay.addEventListener('click', play);
+      choose(0, false);
+    }
+  })();
+</script>

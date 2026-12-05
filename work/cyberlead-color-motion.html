@@ -1,0 +1,123 @@
+<style>
+  #cyberlead-motion {font: 14px/1.5 system-ui,sans-serif}
+  #cyberlead-motion .scene {--tone:#bcaaff;--speed:1;min-height:370px;padding:clamp(16px,5vw,40px);box-sizing:border-box;color:#f4f0ff;background:radial-gradient(ellipse at 85% 10%,#302150,#11101d 70%);border:1px solid #423456;border-radius:14px}
+  #cyberlead-motion .brand {font-size:15px;font-weight:700}
+  #cyberlead-motion .brand span {color:var(--tone)}
+  #cyberlead-motion h2 {margin:7px 0 0;color:inherit;font-size:clamp(23px,5vw,36px);line-height:1.1;letter-spacing:-.04em}
+  #cyberlead-motion .caption {margin:7px 0 12px;color:#c7bddc}
+  #cyberlead-motion .track {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #cyberlead-motion .node {min-width:0;padding:12px 8px;background:#211a34;border:1px solid #514267;border-radius:8px;text-align:center;overflow-wrap:anywhere}
+  #cyberlead-motion .node small {display:block;color:#c7bddc}
+  #cyberlead-motion .scan {position:relative;overflow:hidden;border:1px solid #514267;border-radius:8px;background:#171426}
+  #cyberlead-motion .line {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px}
+  #cyberlead-motion .line + .line {border-top:1px solid #39304b}
+  #cyberlead-motion .line strong {color:var(--tone);font-weight:600}
+  #cyberlead-motion .beam {position:absolute;z-index:1;top:0;bottom:0;width:24%;pointer-events:none;opacity:0;background:linear-gradient(90deg,transparent,var(--tone),transparent)}
+  #cyberlead-motion .result {display:flex;flex-wrap:wrap;align-items:center;gap:8px 13px}
+  #cyberlead-motion .result b {font-size:36px;line-height:1;color:var(--tone);font-variant-numeric:tabular-nums}
+  #cyberlead-motion .tags {display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  #cyberlead-motion .tags span {padding:4px 8px;border-radius:6px;background:#29213d}
+  #cyberlead-motion .scene button {margin-top:13px;padding:8px 12px;min-height:44px;border:1px solid var(--tone);border-radius:8px;background:#211a34;color:#fff;cursor:pointer;font:inherit}
+  #cyberlead-motion .scene button:focus-visible {outline:2px solid var(--tone);outline-offset:3px}
+  #cyberlead-motion .running .node {animation:cl-node calc(.55s / var(--speed)) both;animation-delay:calc(var(--i) * .4s / var(--speed))}
+  #cyberlead-motion .running .beam {animation:cl-beam calc(1.2s / var(--speed)) ease-in-out both}
+  #cyberlead-motion .running .line strong {animation:cl-rise calc(.4s / var(--speed)) both;animation-delay:calc(var(--i) * .19s / var(--speed))}
+  #cyberlead-motion .running .tags {animation:cl-rise calc(.38s / var(--speed)) both}
+  @keyframes cl-node {50% {transform:translateY(-5px);border-color:var(--tone);box-shadow:0 0 20px color-mix(in srgb,var(--tone) 26%,transparent)}}
+  @keyframes cl-beam {0% {transform:translateX(-110%);opacity:0} 25%,75% {opacity:.25} 100% {transform:translateX(420%);opacity:0}}
+  @keyframes cl-rise {from {transform:translateY(5px);opacity:.3}}
+  @media (prefers-reduced-motion:reduce) {#cyberlead-motion .running * {animation:none!important}}
+  @media (max-width:420px) {#cyberlead-motion .scene {min-height:400px}}
+
+  #cyberlead-motion .ice {--tone:#8bd9ff;background:radial-gradient(ellipse at 85% 10%,#223847,#0c1117 75%);border-color:#354855}
+  #cyberlead-motion .ice .scan {background:#121c25;border-color:#354855}
+  #cyberlead-motion .ice .line + .line {border-color:#354855}
+  #cyberlead-motion .ice button {background:#172530}
+  #cyberlead-motion .mint {--tone:#72e6bd;background:radial-gradient(ellipse at 85% 10%,#193a47,#0b1624 75%);border-color:#32515c}
+  #cyberlead-motion .mint .node,#cyberlead-motion .mint button {background:#142939;border-color:#365963}
+  #cyberlead-motion .mint .track {position:relative;padding-bottom:16px}
+  #cyberlead-motion .mint .track::after {content:"";position:absolute;bottom:3px;left:16%;right:16%;height:1px;background:#376052}
+  #cyberlead-motion .packet {position:absolute;z-index:1;bottom:0;left:16%;width:7px;height:7px;border-radius:50%;background:var(--tone);box-shadow:0 0 12px var(--tone);opacity:0}
+  #cyberlead-motion .running .packet {animation:cl-packet calc(1.4s / var(--speed)) ease-in-out both}
+  @keyframes cl-packet {0% {left:16%;opacity:1} 50% {left:50%;opacity:1} 92% {left:83%;opacity:1} 100% {left:83%;opacity:0}}
+  #cyberlead-motion .ivory {--tone:#2455e6;background:radial-gradient(ellipse at 85% 10%,#e1eaff,#f7f8fa 75%);color:#17243e;border-color:#c9d4e8}
+  #cyberlead-motion .ivory .caption {color:#4c5c77}
+  #cyberlead-motion .ivory .tags span {background:#e1e9f9}
+  #cyberlead-motion .ivory button {background:#eef2ff;color:#173aa4}
+  #cyberlead-motion .export-example {display:inline-block;margin-top:12px;padding:6px 10px;border-radius:7px;background:#2455e6;color:#fff;font-weight:600}
+  #cyberlead-motion .running .export-example {animation:cl-rise calc(.35s / var(--speed)) both;animation-delay:calc(.6s / var(--speed))}
+</style>
+<div id="cyberlead-motion" class="viz-carousel viz-dotted-background" aria-label="CyberLead AI animation concepts" data-previous-label="Previous concept" data-next-label="Next concept">
+  <section data-variant="Graphite &amp; Ice" aria-label="Graphite &amp; Ice">
+    <div class="scene ice" aria-label="Graphite &amp; Ice">
+      <div class="brand">CyberLead <span>AI</span></div>
+      <h2>Live Audit Preview</h2>
+      <p class="caption">Watch a sample CSV move through the readiness checks.</p>
+      <div class="scan">
+        <div class="beam" aria-hidden="true"></div>
+        <div class="line"><span>Apex Studio</span><strong style="--i:1">Ready</strong></div>
+        <div class="line"><span>Relay Labs</span><strong style="--i:2">Manual Review</strong></div>
+        <div class="line"><span>Harbor Systems</span><strong style="--i:3">Excluded · Duplicate</strong></div>
+      </div>
+      <button type="button">Play animation</button>
+    </div>
+  </section>
+  <section data-variant="Midnight &amp; Mint" aria-label="Midnight &amp; Mint" hidden>
+    <div class="scene mint" aria-label="Midnight &amp; Mint">
+      <div class="brand">CyberLead <span>AI</span></div>
+      <h2>From CSV to campaign</h2>
+      <p class="caption">Follow the pre-flight workflow from import to export.</p>
+      <div class="track">
+        <span class="packet" aria-hidden="true"></span>
+        <div class="node" style="--i:0">CSV<small>Apollo / Prospeo</small></div>
+        <div class="node" style="--i:1">Pre-Flight<small>Audit checks</small></div>
+        <div class="node" style="--i:2">Export<small>Clay / Instantly</small></div>
+      </div>
+      <button type="button">Play animation</button>
+    </div>
+  </section>
+  <section data-variant="Ivory &amp; Cobalt" aria-label="Ivory &amp; Cobalt" hidden>
+    <div class="scene ivory" aria-label="Ivory &amp; Cobalt">
+      <div class="brand">CyberLead <span>AI</span></div>
+      <h2>Audit complete</h2>
+      <p class="caption">See how the results appear after a CSV audit.</p>
+      <div class="result"><b class="ready-value">12</b><span>leads ready for Instantly</span></div>
+      <div class="tags"><span>5 Manual Review</span><span>8 Excluded</span></div>
+      <span class="export-example">Export for Instantly</span><br>
+      <button type="button">Play animation</button>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('cyberlead-motion');
+    for (const scene of root.querySelectorAll('.scene')) {
+      const state = { speed: 1 };
+      const value = scene.querySelector('.ready-value');
+      let frame;
+      scene.querySelector('button').addEventListener('click', () => {
+        cancelAnimationFrame(frame);
+        scene.classList.remove('running');
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          if (value) value.textContent = '12';
+          return;
+        }
+        void scene.offsetWidth;
+        scene.classList.add('running');
+        if (!value) return;
+        const start = performance.now();
+        const duration = 600 / state.speed;
+        function count(now) {
+          const fraction = Math.min(1, (now - start) / duration);
+          value.textContent = String(Math.round(12 * (1 - (1 - fraction) ** 2)));
+          if (fraction < 1) frame = requestAnimationFrame(count);
+        }
+        frame = requestAnimationFrame(count);
+      });
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: scene, onChange: () => scene.style.setProperty('--speed', state.speed) });
+        tweak.addSlider(state, 'speed', { label: 'Speed', min: .6, max: 1.6, step: .1, unit: '×' });
+      }
+    }
+  })();
+</script>

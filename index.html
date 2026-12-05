@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Audit your outbound list before Clay enrichment and Instantly campaigns. Check personalization fields, suppression matches, and enrichment exposure in your browser.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CyberLead AI">
+  <meta property="og:title" content="CyberLead AI — Pre-Flight Outbound &amp; Clay Readiness Auditor">
+  <meta property="og:description" content="Audit lead lists for Clay and Instantly. Verify personalization fields, screen against your suppression list, and export by readiness.">
+  <meta property="og:url" content="https://cyberleadai.com/">
+  <meta property="og:image" content="https://cyberleadai.com/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="CyberLead AI Pre-Flight Outbound Audit">
+  <link rel="icon" href="CyberLead-AI-Logo-Kit/favicon-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="CyberLead-AI-Logo-Kit/CyberLead-AI-favicon.svg" type="image/svg+xml" sizes="any">
+  <title>CyberLead AI — Pre-Flight Outbound &amp; Clay Readiness Auditor</title>
+  <script defer src="https://cdn.jsdelivr.net/npm/papaparse@5.5.3/papaparse.min.js"></script>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="audit.js"></script>
+  <script defer src="csv-offline.js"></script>
+  <script defer src="qa.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="workspace.js"></script>
+</head>
+<body>
+  <header class="top"><div class="shell top-inner">
+    <a class="brand" href="#" aria-label="CyberLead AI home"><img src="CyberLead-AI-Logo-Kit/CyberLead-AI-dark.svg" alt="CyberLead AI" width="192" height="48"></a>
+    <nav aria-label="Main navigation"><a href="#audit">Auditor</a><a class="portfolio-link" href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">Case Studies / Portfolio ↗</a><a href="#pricing">Pricing</a></nav>
+    <a class="button secondary head-cta" href="#audit">Open auditor <span aria-hidden="true">↗</span></a>
+  </div></header>
+  <main>
+    <section class="hero shell">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="signal"></span> PRE-FLIGHT OUTBOUND &amp; CLAY READINESS AUDITOR</p>
+        <h1>Audit before <em>you launch.</em></h1>
+        <p class="hero-description">Catch blocked contacts, company overlaps, and broken personalization before sending leads to Clay or your campaign platform.</p>
+        <div class="hero-actions"><a class="button primary" href="#audit">Audit my CSV <span aria-hidden="true">↓</span></a><button class="button secondary" type="button" id="hero-sample">See a real audit example <span aria-hidden="true">↗</span></button></div>
+      </div>
+      <div class="flow" aria-label="Pre-flight checks">
+        <div class="flow-top"><span>PRE-FLIGHT CHECKS</span><span>LIVE DEMO</span></div>
+        <div class="flow-body">
+          <section class="live-audit" aria-labelledby="live-audit-title">
+            <div class="live-audit-heading">
+              <h2 id="live-audit-title"><span class="signal" aria-hidden="true"></span> Live Audit Preview</h2>
+              <label class="live-audit-pause"><input type="checkbox"> Pause animation</label>
+            </div>
+            <ul class="live-audit-rows">
+              <li><strong>Suppressed contact</strong><span aria-hidden="true">→</span><span class="status-badge excluded">Excluded</span></li>
+              <li><strong>Missing opener source</strong><span aria-hidden="true">→</span><span class="status-badge manual-review">Manual Review</span></li>
+              <li><strong>Valid contact and opener</strong><span aria-hidden="true">→</span><span class="status-badge ready">Ready · Passed pre-flight checks</span></li>
+            </ul>
+          </section>
+          <div class="flow-row"><span class="flow-icon">01</span><div><strong>List hygiene</strong><small>Email syntax, duplicates, suppression</small></div></div>
+          <span class="flow-connector" aria-hidden="true"></span>
+          <div class="flow-row active"><span class="flow-icon">02</span><div><strong>Personalization</strong><small><code>{{first_name}}</code> <code>{{company_name}}</code></small></div></div>
+          <span class="flow-connector" aria-hidden="true"></span>
+          <div class="flow-row"><span class="flow-icon success">03</span><div><strong>Export readiness</strong><small>Clay, Instantly, or manual review</small></div></div>
+        </div>
+      </div>
+    </section>
+    <section class="shell cleaner demo-workspace" id="interactive-demo" aria-labelledby="demo-title" hidden>
+      <div class="workspace">
+        <div class="panel-heading"><h2 id="demo-title" tabindex="-1">Try a real audit workflow</h2><p>Three fictional records illustrate real pre-flight errors. Fix the unsupported claim to make the lead eligible for export.</p></div>
+        <div id="demo-rows" class="demo-rows" aria-live="polite"></div>
+        <p id="demo-estimate" class="fine" role="status"></p>
+        <div class="inline-actions"><button id="demo-reset" class="button secondary" type="button">Reset example</button><button id="demo-load" class="button secondary" type="button">Try the full 25-row sample</button></div>
+      </div>
+    </section>
+    <section class="shell cleaner" id="audit" aria-labelledby="audit-title">
+      <div class="section-heading"><div><p class="eyebrow">WORKSPACE · V2.0</p><h2 id="audit-title">Outbound Audit</h2></div><span class="privacy"><span class="signal"></span> CSV processing stays in this browser</span></div>
+      <fieldset class="mode-picker"><legend>Workspace mode</legend><label><input type="radio" name="workspace-mode" value="guided" checked> Fix my first campaign</label><label><input type="radio" name="workspace-mode" value="agency"> Agency Launch QA</label></fieldset>
+      <div class="workspace">
+        <section id="guided" aria-labelledby="guided-title">
+          <div class="panel-heading"><h3 id="guided-title">Guided campaign check</h3><p>Start with your file or practice on a sample incident.</p></div>
+          <div class="inline-actions scenarios"><button class="button secondary" type="button" data-scenario="suppression">Opt-outs returned after a merge</button><button class="button secondary" type="button" data-scenario="template">A Clay variable broke</button><button class="button secondary" type="button" data-scenario="evidence">An AI opener lost its source</button></div>
+          <p id="scenario-note" class="status" role="status"></p>
+          <div id="guided-step" class="tool-panel" hidden>
+            <p id="guided-message" role="status"></p>
+            <div class="inline-actions"><button id="guided-fix" class="button primary" type="button">Fix this row</button><button id="guided-next" class="button secondary" type="button">Next issue</button><button id="guided-undo" class="button secondary" type="button">Undo last fix</button></div>
+          </div>
+        </section>
+        <section id="agency" aria-labelledby="agency-title" hidden>
+          <div class="panel-heading"><h3 id="agency-title">Client Workspaces</h3><p>Profiles save settings and blocklists in this browser. Exported profiles contain settings only.</p></div>
+          <div class="workspace-fields"><label>Saved workspace<select id="profiles"><option value="">Unsaved workspace</option></select></label><label>Workspace name<input id="profile-name" maxlength="80" placeholder="Client or campaign name"></label></div>
+          <div class="inline-actions"><button id="save-profile" class="button primary" type="button">Save workspace</button><button id="run-again" class="button secondary" type="button">Run again with new CSV</button><button id="export-profile" class="button secondary" type="button">Export JSON profile</button><label for="import-profile" class="button secondary file-button">Import JSON profile</label><input id="import-profile" class="visually-hidden" type="file" accept=".json,application/json"></div>
+          <p id="profile-status" class="status" role="status" hidden></p>
+          <details class="tool-panel">
+            <summary>Verify after Clay / Import</summary>
+            <p class="fine">Save the current Ready set as a baseline, then compare a downstream CSV. Keep the exported <code>cyberlead_contact_id</code> or personal LinkedIn URL to detect email changes. The saved baseline contains contact identifiers on this device.</p>
+            <div class="inline-actions"><button id="save-snapshot" class="button secondary" type="button" disabled>Save approved baseline</button><button id="clear-snapshot" class="button secondary" type="button" disabled>Clear baseline</button><label for="compare-file" class="button secondary file-button">Upload CSV to compare</label><input id="compare-file" class="visually-hidden" type="file" accept=".csv,text/csv"></div>
+            <p id="snapshot-status" class="status" role="status" hidden></p>
+            <div id="diff-results" aria-live="polite"></div>
+          </details>
+          <button id="review-sample" class="button secondary workspace-action" type="button" disabled>Build a review sample</button>
+          <p id="sample-status" class="status" role="status" hidden></p>
+        </section>
+        <div class="drop" id="drop">
+          <span class="upload-icon" aria-hidden="true">↑</span><h3>Drop your lead CSV here</h3><p>Import an Apollo or Prospeo export, or map your own columns.</p>
+          <div class="actions"><button class="button primary" type="button" id="choose">Choose CSV</button><button class="button secondary" type="button" id="sample">Load Sample Prospeo CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+        </div>
+        <p id="status" class="status" role="status" hidden></p>
+        <div id="results" hidden>
+          <section class="audit-panel" aria-labelledby="mapping-title">
+            <div class="panel-heading"><h3 id="mapping-title">Field Mapping</h3><p>Choose the source column for each audit field.</p></div>
+            <div class="mapping" id="mapping"></div>
+            <fieldset class="rules"><legend>Audit rules</legend><label><input type="checkbox" id="normalize" checked> Normalize domains</label><label><input type="checkbox" id="require-linkedin"> Require LinkedIn URL</label><label><input type="checkbox" id="require-website"> Require Company Website</label><label><input type="checkbox" id="clean-first"> Clean first names (Title Case)</label><label><input type="checkbox" id="clean-company" checked> Strip legal company suffixes</label><label>Max contacts per company <select id="contact-cap"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="0">Unlimited</option></select></label></fieldset>
+            <p class="fine">Deliverability Typo Guard is always on. It checks known disposable email providers and likely domain typos such as .con, gmial, yaho, and outlok.</p>
+          </section>
+          <section class="audit-panel" aria-labelledby="suppression-title">
+            <div class="panel-heading"><h3 id="suppression-title">Suppression List (Do-Not-Contact)</h3><p>Paste opt-outs or upload a separate blocklist CSV for contacts already reached. Matches exact email addresses or domains and applies to every campaign export.</p></div>
+            <label class="field-label" for="suppression-text">Emails and domains, separated by commas or newlines</label>
+            <textarea id="suppression-text" rows="3" placeholder="contact@example.com&#10;example.org"></textarea>
+            <div class="inline-actions"><label class="button secondary file-button" for="suppression-file">Upload CSV / TXT</label><input id="suppression-file" class="visually-hidden" type="file" accept=".csv,.txt,text/csv,text/plain"><button class="button secondary" id="clear-suppression" type="button" hidden>Remove uploaded list</button></div>
+            <p id="suppression-status" class="fine" role="status"></p>
+          </section>
+          <section class="audit-panel" aria-labelledby="summary-title">
+            <div class="panel-heading"><h3 id="summary-title">Audit Summary</h3><p>Ready means passed pre-flight checks. DNS and evidence flags do not establish individual mailbox validity or confirm a source claim.</p></div>
+            <dl class="metrics" id="metrics"></dl>
+            <div class="estimate">
+              <label class="field-label" for="credits">Estimated Clay credits per row</label><input type="number" step="any" min="0" value="3" id="credits">
+              <p id="estimate" role="status"></p>
+            </div>
+            <button class="button secondary" type="button" id="copy-summary">Copy Audit Summary</button>
+            <p class="status" id="summary-status" role="status" hidden></p>
+            <textarea id="summary-copy" aria-label="Audit summary" rows="6" readonly hidden></textarea>
+          </section>
+          <section class="audit-panel" aria-labelledby="preview-title">
+            <div class="preview-heading"><div><h3 id="preview-title">Lead preview</h3><p id="preview-count"></p></div><label class="filter">Status <select id="filter"><option value="All">All statuses</option><option value="Ready">Ready · Passed pre-flight checks</option><option value="Manual Review">Manual Review</option><option value="Excluded">Excluded</option></select></label></div>
+            <div class="inline-actions"><button class="button secondary" id="verify-mx" type="button">Verify MX &amp; Detect ESP</button><button class="button secondary" id="cancel-mx" type="button" hidden>Cancel MX check</button><label class="filter" for="provider-filter">Export provider <select id="provider-filter"><option value="">All Ready rows</option><option>Google Workspace</option><option>Microsoft 365</option><option>Custom/Gateway</option></select></label></div>
+            <p class="fine">MX verification sends unique email domains to Cloudflare when you start it. Providers are inferred from inbound MX hosts.</p>
+            <p id="mx-status" class="status" role="status" hidden></p>
+            <div class="table-wrap" id="table-wrap" tabindex="0" aria-label="Audited leads table"><table><thead><tr><th scope="col">Status</th><th scope="col">Email</th><th scope="col">First Name</th><th scope="col">Last Name</th><th scope="col">Company Name</th><th scope="col">Website / Domain</th><th scope="col">LinkedIn URL</th><th scope="col">Opener / Evidence</th><th scope="col">MX / Provider</th><th scope="col">Reason</th></tr></thead><tbody id="table-body"></tbody></table></div>
+            <div class="pagination"><button class="button secondary" type="button" id="previous">Previous</button><button class="button secondary" type="button" id="next">Next</button></div>
+          </section>
+          <section class="audit-panel" aria-labelledby="export-title">
+            <div class="panel-heading"><h3 id="export-title">Export audited records</h3><p>Campaign exports contain only Ready rows. Confirm field mapping in the destination importer.</p></div>
+            <label class="filter platform-picker" for="platform">Campaign platform <select id="platform"><option value="instantly">Instantly</option><option value="smartlead">Smartlead</option><option value="lemlist">Lemlist</option><option value="universal">Universal CSV</option></select></label>
+            <label class="check"><input type="checkbox" id="company-only" checked> Include company-only records from Manual Review in the Clay CSV</label>
+            <div class="export-actions"><button class="button secondary" type="button" data-export="clay">Export for Clay (Enrichment CSV)</button><button class="button secondary" type="button" id="claygent-toggle" aria-controls="claygent" aria-expanded="false">Build my Claygent prompt</button><button class="button primary" type="button" data-export="instantly">Export for Instantly (Campaign Ready CSV)</button><button class="button secondary" type="button" data-export="review">Export Manual Review CSV</button><button class="button secondary" id="launch-pack" type="button">Download Client Launch Pack</button></div>
+            <p class="status" id="integrity" role="status"></p>
+            <div class="tool-panel" id="claygent" hidden>
+              <h3>ICP Fit Research</h3>
+              <p class="fine" id="claygent-count" role="status"></p>
+              <p class="fine">Replace the ICP placeholder after pasting into Clay.</p>
+              <label class="field-label" for="claygent-output">Claygent prompt and JSON schema</label><textarea id="claygent-output" rows="9" readonly></textarea>
+              <button class="button secondary" type="button" id="copy-claygent">Copy Claygent Prompt &amp; Schema</button>
+              <p class="status" id="claygent-status" role="status" hidden></p>
+            </div>
+          </section>
+          <section class="audit-panel" aria-labelledby="planner-title">
+            <div class="panel-heading"><h3 id="planner-title">Campaign Planner</h3><p id="planner-ready"></p></div>
+            <div class="planner-inputs">
+              <label>Sending mailboxes<input id="mailboxes" type="number" min="1" max="50000" step="1" value="1" required></label>
+              <label>Daily emails per mailbox<input id="daily-limit" type="number" min="1" max="50000" step="1" value="25" required></label>
+              <label>Total steps (including first email)<input id="steps" type="number" min="1" max="50" step="1" value="3" required></label>
+            </div>
+            <p class="planner-result" id="planner-result" role="status"></p>
+            <p id="planner-warning" class="fine" hidden>Review daily volume for new inboxes. Higher volume can increase bounce and spam risk.</p>
+            <p class="fine">The estimate uses shared capacity for first touches and follow-ups, with at most one email per lead per business day. Longer follow-up gaps and holidays can extend the schedule. Warmup is configured separately from campaign sending limits.</p>
+          </section>
+          <section class="audit-panel" aria-labelledby="dry-title">
+            <div class="panel-heading"><h3 id="dry-title">Campaign Dry Run</h3><p>Preview actual Ready rows with your template. Aim for under 90 words. Flagged copy is a review cue.</p></div>
+            <label class="field-label" for="dry-template">Email template</label><textarea id="dry-template" rows="5" maxlength="10000" placeholder="Hi {{first_name}},&#10;&#10;{{opener}}"></textarea>
+            <div class="inline-actions"><button id="run-dry" class="button secondary" type="button">Run on Ready rows</button><button id="dry-prev" class="button secondary" type="button" disabled>Previous example</button><button id="dry-next" class="button secondary" type="button" disabled>Next example</button></div>
+            <p id="dry-status" class="status" role="status" hidden></p>
+            <p id="dry-detail" class="fine" hidden></p><pre id="dry-output" class="dry-output" hidden></pre>
+          </section>
+        </div>
+      </div>
+    </section>
+    <section class="shell cleaner dns-section" aria-labelledby="dns-title">
+      <div class="workspace">
+        <div class="panel-heading"><h2 id="dns-title">Domain Deliverability Check</h2><p>Inspect the public MX, SPF and DMARC records for your sending domain. This check sends the domain to Cloudflare DNS.</p></div>
+        <form id="dns-form"><label class="field-label" for="dns-domain">Sending domain</label><div class="inline-actions"><input id="dns-domain" required maxlength="253" placeholder="example.com"><button id="check-dns" class="button secondary" type="submit">Check DNS records</button></div></form>
+        <dl class="dns-results" id="dns-results" aria-live="polite"></dl>
+        <p id="dns-status" class="status" role="status" hidden></p>
+      </div>
+    </section>
+    <section class="shell cases" id="cases" aria-labelledby="cases-title">
+      <div class="section-heading"><div><p class="eyebrow">CASE STUDIES</p><h2 id="cases-title">Proven Outbound Architecture</h2></div><a class="button secondary" href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">View portfolio ↗</a></div>
+      <div class="plans case-grid">
+        <article class="plan"><p class="eyebrow">LEAD ENRICHMENT</p><h3>170+ B2B Agencies Waterfall Pipeline</h3><p>Prospeo sourcing, Clay enrichment, and ZeroBounce email verification.</p></article>
+        <article class="plan"><p class="eyebrow">SENDING INFRASTRUCTURE</p><h3>100% Deliverability Infrastructure</h3><p>Multi-domain DNS with SPF, DKIM, and DMARC, plus Instantly warmup.</p></article>
+        <article class="plan"><p class="eyebrow">REPLY OPERATIONS</p><h3>AI Reply Qualification in n8n</h3><p>Real-time routing of replies that show positive intent to Telegram and the CRM.</p></article>
+      </div>
+    </section>
+    <section class="shell pricing" id="pricing" aria-labelledby="pricing-title">
+      <p class="eyebrow">PRICING</p><h2 id="pricing-title">Pick your plan</h2>
+      <p class="fine">The public workspace currently includes a preview of Pro features. Plan requests are handled by email.</p>
+      <p class="fine">Flexible B2B Payment: Card Invoice (USD/EUR) or USDT (TRC-20) • Delivery within 24h</p>
+      <div class="plans pricing-grid">
+        <article class="plan"><h3>Starter</h3><p class="price">$0 <small>Free</small></p><ul><li>Browser-based Pre-Flight Audit for up to 200 rows</li></ul><button class="button secondary" type="button" data-order="starter">Request Starter</button></article>
+        <article class="plan"><h3>Pro Unlimited</h3><p class="price">$19 <small>/ mo</small></p><ul><li>Unlimited audits of CSVs up to 50,000 rows</li><li>All three CSV exports</li><li>Claygent Prompt Builder</li></ul><button class="button secondary" type="button" data-order="pro">Request Pro</button></article>
+        <article class="plan"><h3>Done-For-You Verified Leads</h3><p class="price">$99</p><ul><li>500 verified ICP leads sourced and enriched through Apollo + Prospeo + Clay</li></ul><button class="button secondary" type="button" data-order="leads">Order Verified Leads</button></article>
+        <article class="plan featured"><span class="popular">Most Popular</span><h3>Outbound Launch Setup</h3><p class="price">$249 <small>One-Time</small></p><ul><li>Multi-domain DNS configuration (SPF, DKIM, DMARC) &amp; Instantly warmup setup</li><li>300–500 verified ICP leads via Apollo + Prospeo + Clay waterfall</li><li>Full Pre-Flight CSV audit, company normalization &amp; Suppression List sync</li><li>3-step cold email sequence structure &amp; n8n AI reply qualification setup</li></ul><button class="button primary" type="button" data-order="launch">Order Launch Setup</button></article>
+      </div>
+    </section>
+  </main>
+  <footer><div class="shell footer-inner"><a class="brand" href="#" aria-label="CyberLead AI home"><img src="CyberLead-AI-Logo-Kit/CyberLead-AI-dark.svg" alt="CyberLead AI" width="192" height="48"></a><div><a href="mailto:info@cyberleadai.com">info@cyberleadai.com</a><a href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">Case Studies / Portfolio ↗</a></div></div></footer>
+  <dialog id="order" aria-labelledby="order-title">
+    <button class="close" type="button" id="close-order" aria-label="Close order form">×</button>
+    <p class="eyebrow">EMAIL REQUEST</p><h2 id="order-title"></h2>
+    <p>Open a draft in your email app or copy the request.</p>
+    <form id="order-form">
+      <label class="field-label" for="order-name">Name</label><input id="order-name" name="name" autocomplete="name" required maxlength="120">
+      <label class="field-label" for="order-email">Work Email</label><input id="order-email" name="email" type="email" autocomplete="email" required maxlength="254">
+      <label class="field-label" for="order-notes">Target ICP / Notes</label><textarea id="order-notes" name="notes" rows="4" maxlength="1500" placeholder="Industry, company size, region, or other details"></textarea>
+      <p class="fine" id="order-plan"></p>
+      <div class="dialog-actions"><button class="button primary" type="submit">Open email draft</button><button class="button secondary" type="button" id="copy-order">Copy Email &amp; Order Template</button></div>
+      <p class="fine" id="order-status" role="status"></p><textarea id="order-copy" aria-label="Request text to copy" readonly hidden></textarea>
+    </form>
+  </dialog>
+</body>
+</html>

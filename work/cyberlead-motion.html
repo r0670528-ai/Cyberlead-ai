@@ -1,0 +1,103 @@
+<style>
+  #cyberlead-motion {font: 14px/1.5 system-ui,sans-serif}
+  #cyberlead-motion .scene {--tone:#bcaaff;--speed:1;min-height:370px;padding:clamp(16px,5vw,40px);box-sizing:border-box;color:#f4f0ff;background:radial-gradient(ellipse at 85% 10%,#302150,#11101d 70%);border:1px solid #423456;border-radius:14px}
+  #cyberlead-motion .brand {font-size:15px;font-weight:700}
+  #cyberlead-motion .brand span {color:var(--tone)}
+  #cyberlead-motion h2 {margin:7px 0 0;color:inherit;font-size:clamp(23px,5vw,36px);line-height:1.1;letter-spacing:-.04em}
+  #cyberlead-motion .caption {margin:7px 0 12px;color:#c7bddc}
+  #cyberlead-motion .track {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #cyberlead-motion .node {min-width:0;padding:12px 8px;background:#211a34;border:1px solid #514267;border-radius:8px;text-align:center;overflow-wrap:anywhere}
+  #cyberlead-motion .node small {display:block;color:#c7bddc}
+  #cyberlead-motion .scan {position:relative;overflow:hidden;border:1px solid #514267;border-radius:8px;background:#171426}
+  #cyberlead-motion .line {display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px}
+  #cyberlead-motion .line + .line {border-top:1px solid #39304b}
+  #cyberlead-motion .line strong {color:var(--tone);font-weight:600}
+  #cyberlead-motion .beam {position:absolute;z-index:1;top:0;bottom:0;width:24%;pointer-events:none;opacity:0;background:linear-gradient(90deg,transparent,var(--tone),transparent)}
+  #cyberlead-motion .result {display:flex;flex-wrap:wrap;align-items:center;gap:8px 13px}
+  #cyberlead-motion .result b {font-size:36px;line-height:1;color:var(--tone);font-variant-numeric:tabular-nums}
+  #cyberlead-motion .tags {display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  #cyberlead-motion .tags span {padding:4px 8px;border-radius:6px;background:#29213d}
+  #cyberlead-motion .scene button {margin-top:13px;padding:8px 12px;min-height:44px;border:1px solid var(--tone);border-radius:8px;background:#211a34;color:#fff;cursor:pointer;font:inherit}
+  #cyberlead-motion .scene button:focus-visible {outline:2px solid var(--tone);outline-offset:3px}
+  #cyberlead-motion .running .node {animation:cl-node calc(.55s / var(--speed)) both;animation-delay:calc(var(--i) * .4s / var(--speed))}
+  #cyberlead-motion .running .beam {animation:cl-beam calc(1.2s / var(--speed)) ease-in-out both}
+  #cyberlead-motion .running .line strong {animation:cl-rise calc(.4s / var(--speed)) both;animation-delay:calc(var(--i) * .19s / var(--speed))}
+  #cyberlead-motion .running .tags {animation:cl-rise calc(.38s / var(--speed)) both}
+  @keyframes cl-node {50% {transform:translateY(-5px);border-color:var(--tone);box-shadow:0 0 20px color-mix(in srgb,var(--tone) 26%,transparent)}}
+  @keyframes cl-beam {0% {transform:translateX(-110%);opacity:0} 25%,75% {opacity:.25} 100% {transform:translateX(420%);opacity:0}}
+  @keyframes cl-rise {from {transform:translateY(5px);opacity:.3}}
+  @media (prefers-reduced-motion:reduce) {#cyberlead-motion .running * {animation:none!important}}
+  @media (max-width:420px) {#cyberlead-motion .scene {min-height:400px}}
+</style>
+<div id="cyberlead-motion" class="viz-carousel viz-dotted-background" aria-label="Варианты анимации CyberLead AI" data-previous-label="Предыдущий вариант" data-next-label="Следующий вариант">
+  <section data-variant="Маршрут CSV" aria-label="Маршрут CSV">
+    <div class="scene" aria-label="Анимация маршрута CSV">
+      <div class="brand">CyberLead <span>AI</span></div>
+      <h2>От CSV к запуску</h2>
+      <p class="caption">Компактная схема для первого экрана.</p>
+      <div class="track">
+        <div class="node" style="--i:0">CSV<small>Apollo / Prospeo</small></div>
+        <div class="node" style="--i:1">Pre-Flight<small>Проверка лидов</small></div>
+        <div class="node" style="--i:2">Экспорт<small>Clay / Instantly</small></div>
+      </div>
+      <button type="button">Показать анимацию</button>
+    </div>
+  </section>
+  <section data-variant="Живой аудит" aria-label="Живой аудит" hidden>
+    <div class="scene" aria-label="Анимация живого аудита">
+      <div class="brand">CyberLead <span>AI</span></div>
+      <h2>Проверка в действии</h2>
+      <p class="caption">Демо проверки строк для первого экрана.</p>
+      <div class="scan">
+        <div class="beam" aria-hidden="true"></div>
+        <div class="line"><span>Apex Studio</span><strong style="--i:1">Ready</strong></div>
+        <div class="line"><span>Relay Labs</span><strong style="--i:2">Manual Review</strong></div>
+        <div class="line"><span>Harbor Systems</span><strong style="--i:3">Excluded · Duplicate</strong></div>
+      </div>
+      <button type="button">Показать анимацию</button>
+    </div>
+  </section>
+  <section data-variant="Акцент на результате" aria-label="Акцент на результате" hidden>
+    <div class="scene" aria-label="Анимация итогов аудита">
+      <div class="brand">CyberLead <span>AI</span></div>
+      <h2>Итоги демо-аудита</h2>
+      <p class="caption">Короткий переход после проверки файла.</p>
+      <div class="result"><b class="ready-value">12</b><span>лидов готовы к экспорту в Instantly</span></div>
+      <div class="tags"><span>5 на проверку</span><span>8 исключено</span></div>
+      <button type="button">Показать анимацию</button>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('cyberlead-motion');
+    for (const scene of root.querySelectorAll('.scene')) {
+      const state = { speed: 1 };
+      const value = scene.querySelector('.ready-value');
+      let frame;
+      scene.querySelector('button').addEventListener('click', () => {
+        cancelAnimationFrame(frame);
+        scene.classList.remove('running');
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          if (value) value.textContent = '12';
+          return;
+        }
+        void scene.offsetWidth;
+        scene.classList.add('running');
+        if (!value) return;
+        const start = performance.now();
+        const duration = 600 / state.speed;
+        function count(now) {
+          const fraction = Math.min(1, (now - start) / duration);
+          value.textContent = String(Math.round(12 * (1 - (1 - fraction) ** 2)));
+          if (fraction < 1) frame = requestAnimationFrame(count);
+        }
+        frame = requestAnimationFrame(count);
+      });
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: scene, onChange: () => scene.style.setProperty('--speed', state.speed) });
+        tweak.addSlider(state, 'speed', { label: 'Скорость', min: .6, max: 1.6, step: .1, unit: '×' });
+      }
+    }
+  })();
+</script>

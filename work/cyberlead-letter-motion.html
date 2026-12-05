@@ -1,0 +1,125 @@
+<style>
+  #cl-letter-motion {font-family:system-ui,sans-serif}
+  #cl-letter-motion .preview {--speed:1;position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;min-height:385px;display:grid;align-content:center;gap:13px;padding:clamp(16px,5vw,42px);border-radius:16px;border:1px solid var(--edge);background:var(--bg);color:var(--text)}
+  #cl-letter-motion .prism {--bg:#140d24;--text:#f9f4ff;--accent:#d8b5ff;--muted:#c5b9d6;--edge:#513a69;--button:#312343}
+  #cl-letter-motion .wave {--bg:#081b28;--text:#ecfbff;--accent:#84e4ff;--muted:#afd0d9;--edge:#285367;--button:#123546;text-align:center}
+  #cl-letter-motion .fold {--bg:#eef3eb;--text:#1c342b;--accent:#21674b;--muted:#395b4a;--edge:#9fbba9;--button:#dbe9dd}
+  #cl-letter-motion .name {margin:0;font-size:clamp(32px,8.2vw,74px);font-weight:770;line-height:1.17;letter-spacing:-.075em;color:inherit;z-index:1}
+  #cl-letter-motion .word {display:inline-block;white-space:nowrap}
+  #cl-letter-motion .word:last-child {color:var(--accent)}
+  #cl-letter-motion .glyph {display:inline-block;transform-origin:center bottom}
+  #cl-letter-motion .tagline {margin:0;color:var(--muted);z-index:1}
+  #cl-letter-motion .buttons {display:flex;flex-wrap:wrap;gap:8px;z-index:1;margin-top:7px}
+  #cl-letter-motion .wave .buttons {justify-content:center}
+  #cl-letter-motion button {min-height:44px;padding:8px 12px;border:1px solid var(--edge);border-radius:8px;font:inherit;font-size:13px;font-weight:650;background:var(--button);color:var(--text)}
+  #cl-letter-motion button:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+  #cl-letter-motion .backdrop {pointer-events:none;position:absolute;inset:0;z-index:-1;overflow:hidden}
+  #cl-letter-motion .prism .backdrop {background:radial-gradient(ellipse at 80% 24%,#7549a551,transparent 68%),radial-gradient(#bd95ef3e 1px,transparent 1px) 0 0/19px 19px}
+  #cl-letter-motion .prism .atmosphere {position:absolute;inset:-50%;background:conic-gradient(from 58deg at 70% 38%,transparent,#7553b840 16deg,transparent 43deg,#7c2ca52d 115deg,transparent 151deg);transform:rotate(-15deg)}
+  #cl-letter-motion .wave .backdrop {background:radial-gradient(ellipse at 50% 55%,#22566b92,transparent 70%)}
+  #cl-letter-motion .wave .atmosphere {position:absolute;inset:-23%;background:repeating-radial-gradient(ellipse at 50% 110%,transparent 0 26px,#489cb946 27px 28px,transparent 29px 44px);mask-image:linear-gradient(transparent 10%,black 66%)}
+  #cl-letter-motion .fold .backdrop {background:linear-gradient(135deg,#d5e5d6,transparent 52%),repeating-linear-gradient(140deg,transparent 0 25px,#47886321 26px 27px,transparent 28px 41px)}
+  #cl-letter-motion .fold .atmosphere {position:absolute;inset:-25%;background:radial-gradient(ellipse at 70% 66%,#86b99d99,transparent 38%),radial-gradient(ellipse at 24% 40%,#f5f9ed,transparent 36%)}
+  #cl-letter-motion .routes {display:grid;gap:8px;width:min(76%,365px);margin:8px 0 0}
+  #cl-letter-motion .wave .routes {margin-inline:auto}
+  #cl-letter-motion .track {height:1px;background:color-mix(in srgb,var(--accent) 37%,transparent);position:relative}
+  #cl-letter-motion .track:nth-child(2) {width:75%;--lag:-1.5s}
+  #cl-letter-motion .track:nth-child(3) {width:86%;--lag:-3s}
+  #cl-letter-motion .pulse {position:absolute;inset:-1px auto auto 0;width:24%;height:3px;background:linear-gradient(90deg,transparent,var(--accent));border-radius:4px;opacity:0}
+  #cl-letter-motion .intro .glyph {animation-duration:calc(.78s / var(--speed));animation-fill-mode:both;animation-delay:calc(var(--letter) * .062s / var(--speed));animation-timing-function:cubic-bezier(.18,1,.26,1)}
+  #cl-letter-motion .prism.intro .glyph {animation-name:cl-letter-prism}
+  #cl-letter-motion .wave.intro .glyph {animation-name:cl-letter-wave}
+  #cl-letter-motion .fold.intro .glyph {animation-name:cl-letter-fold}
+  #cl-letter-motion .playing .atmosphere {animation:cl-letter-breathe 12s ease-in-out infinite alternate}
+  #cl-letter-motion .wave.playing .atmosphere {animation-name:cl-letter-ripple}
+  #cl-letter-motion .playing .pulse {animation:cl-letter-pulse 4.6s linear infinite;animation-delay:var(--lag,0s)}
+  #cl-letter-motion .paused .pulse,#cl-letter-motion .paused .atmosphere {animation-play-state:paused}
+  @keyframes cl-letter-prism {from {transform:translateY(19px);filter:blur(9px);opacity:0} 54% {text-shadow:-3px 0 #b46aff,3px 0 #6cdcff} to {transform:none;filter:none;opacity:1;text-shadow:none}}
+  @keyframes cl-letter-wave {from {transform:translateY(33px) rotate(-13deg);clip-path:inset(0 0 100%);opacity:0} 66% {transform:translateY(-6px) rotate(2deg);clip-path:inset(0);opacity:1} to {transform:none;clip-path:inset(0);opacity:1}}
+  @keyframes cl-letter-fold {from {transform:perspective(240px) rotateX(-100deg) translateY(10px);opacity:0} to {transform:none;opacity:1}}
+  @keyframes cl-letter-breathe {from {transform:translate(-2%,2%) rotate(-9deg)} to {transform:translate(6%,-4%) rotate(9deg)}}
+  @keyframes cl-letter-ripple {from {transform:translateY(3%) scale(.95)} to {transform:translateY(-4%) scale(1.09)}}
+  @keyframes cl-letter-pulse {0% {left:0;opacity:0} 15%,69% {opacity:.85} 85%,100% {left:76%;opacity:0}}
+  @media (prefers-reduced-motion:reduce) {#cl-letter-motion * {animation:none!important}}
+</style>
+<div id="cl-letter-motion" class="viz-carousel viz-dotted-background" aria-label="CyberLead AI typography animation concepts">
+  <section data-variant="Prism Assemble" aria-label="Prism Assemble">
+    <div class="preview prism" aria-label="Prism Assemble animation">
+      <div class="backdrop" aria-hidden="true"><div class="atmosphere"></div></div>
+      <h2 class="name" aria-label="CyberLead AI">CyberLead AI</h2>
+      <p class="tagline">Audit before you launch.</p>
+      <div class="routes" aria-hidden="true"><div class="track"><i class="pulse"></i></div><div class="track"><i class="pulse"></i></div><div class="track"><i class="pulse"></i></div></div>
+      <div class="buttons"><button type="button" data-replay>Play animation</button><button type="button" data-pause hidden>Pause background</button></div>
+    </div>
+  </section>
+  <section data-variant="Signal Wave" aria-label="Signal Wave" hidden>
+    <div class="preview wave" aria-label="Signal Wave animation">
+      <div class="backdrop" aria-hidden="true"><div class="atmosphere"></div></div>
+      <h2 class="name" aria-label="CyberLead AI">CyberLead AI</h2>
+      <p class="tagline">Audit before you launch.</p>
+      <div class="routes" aria-hidden="true"><div class="track"><i class="pulse"></i></div><div class="track"><i class="pulse"></i></div><div class="track"><i class="pulse"></i></div></div>
+      <div class="buttons"><button type="button" data-replay>Play animation</button><button type="button" data-pause hidden>Pause background</button></div>
+    </div>
+  </section>
+  <section data-variant="Editorial Fold" aria-label="Editorial Fold" hidden>
+    <div class="preview fold" aria-label="Editorial Fold animation">
+      <div class="backdrop" aria-hidden="true"><div class="atmosphere"></div></div>
+      <h2 class="name" aria-label="CyberLead AI">CyberLead AI</h2>
+      <p class="tagline">Audit before you launch.</p>
+      <div class="routes" aria-hidden="true"><div class="track"><i class="pulse"></i></div><div class="track"><i class="pulse"></i></div><div class="track"><i class="pulse"></i></div></div>
+      <div class="buttons"><button type="button" data-replay>Play animation</button><button type="button" data-pause hidden>Pause background</button></div>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('cl-letter-motion');
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    for (const preview of root.querySelectorAll('.preview')) {
+      const heading = preview.querySelector('.name');
+      const words = heading.textContent.trim().split(' ');
+      heading.replaceChildren();
+      let index = 0;
+      words.forEach((word, position) => {
+        if (position) heading.append(' ');
+        const group = document.createElement('span');
+        group.className = 'word';
+        group.setAttribute('aria-hidden', 'true');
+        for (const letter of word) {
+          const glyph = document.createElement('span');
+          glyph.className = 'glyph';
+          glyph.textContent = letter;
+          glyph.style.setProperty('--letter', index++);
+          group.append(glyph);
+        }
+        heading.append(group);
+      });
+      const replay = preview.querySelector('[data-replay]');
+      const pause = preview.querySelector('[data-pause]');
+      function syncPreference() {
+        preview.classList.remove('intro', 'playing', 'paused');
+        replay.disabled = preference.matches;
+        replay.textContent = preference.matches ? 'Reduced motion is enabled' : 'Play animation';
+        pause.hidden = true;
+      }
+      syncPreference();
+      preference.addEventListener('change', syncPreference);
+      replay.addEventListener('click', () => {
+        preview.classList.remove('intro', 'paused');
+        void preview.offsetWidth;
+        preview.classList.add('intro', 'playing');
+        replay.textContent = 'Replay title';
+        pause.textContent = 'Pause background';
+        pause.hidden = false;
+      });
+      pause.addEventListener('click', () => {
+        pause.textContent = preview.classList.toggle('paused') ? 'Resume background' : 'Pause background';
+      });
+      if (globalThis.Tweak) {
+        const state = { speed: 1 };
+        const tweak = new Tweak({ container: preview, onChange: () => preview.style.setProperty('--speed', state.speed) });
+        tweak.addSlider(state, 'speed', { label: 'Letter animation speed', min: .6, max: 1.6, step: .1, unit: '×' });
+      }
+    }
+  })();
+</script>

@@ -1,0 +1,192 @@
+<style>
+  #ember-page{--bg:#160f0e;--surface:#211512;--panel:#2c1c16;--edge:#543b30;--ink:#fff2e6;--muted:#d5b8a9;--fire:#ffbb7c;--ready:#aee9bd;--review:#ffce8e;--excluded:#f5a7a0;isolation:isolate;position:relative;overflow:hidden;border:1px solid var(--edge);border-radius:18px;color:var(--ink);background:radial-gradient(ellipse at 72% 15%,#62321c80,transparent 47%),radial-gradient(ellipse at 12% 63%,#4b271b82,transparent 48%),var(--bg);font:14px/1.5 system-ui,sans-serif}
+  #ember-page *{box-sizing:border-box}
+  #ember-page .frame{width:min(100% - 32px,920px);margin-inline:auto}
+  #ember-page .security-grid{position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(#e49c6428 1px,transparent 1px) 0 0/19px 19px;mask-image:linear-gradient(#000,transparent 80%)}
+  #ember-page .ember-field{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+  #ember-page .ember-field i{position:absolute;left:var(--left);top:var(--top);width:3px;height:3px;border-radius:50%;background:var(--fire);box-shadow:0 0 9px #ffad70;opacity:0}
+  #ember-page .nav{border-bottom:1px solid var(--edge)}
+  #ember-page .nav .frame{min-height:58px;display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding-block:6px}
+  #ember-page .brand{display:inline-flex;align-items:center;gap:8px;font-weight:760}
+  #ember-page .brand b{color:var(--fire)}
+  #ember-page .mark{width:19px;height:19px;border:2px solid var(--fire);border-right:0;border-radius:6px 0 0 6px;position:relative}
+  #ember-page .mark::after{content:"";position:absolute;top:6px;left:4px;width:14px;height:3px;background:var(--fire);border-radius:3px}
+  #ember-page .nav button{margin-left:auto}
+  #ember-page h2,#ember-page h3,#ember-page p{margin:0;color:inherit}
+  #ember-page .hero{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:clamp(16px,4vw,45px);align-items:center;padding-block:clamp(30px,6vw,65px)}
+  #ember-page .headline{font-size:clamp(36px,7vw,74px);font-weight:770;line-height:1.03;letter-spacing:-.071em}
+  #ember-page .name-word{display:inline-block;white-space:nowrap}
+  #ember-page .name-word:last-child{color:var(--fire)}
+  #ember-page .glyph{display:inline-block;position:relative}
+  #ember-page .speck{position:absolute;z-index:2;top:var(--y);left:var(--x);width:var(--size);height:var(--size);border-radius:50%;background:var(--fire);box-shadow:0 0 7px #ff9c55b0;pointer-events:none;opacity:0}
+  #ember-page .hero p{margin-top:12px;color:var(--muted);max-width:390px;font-size:15px}
+  #ember-page button,#ember-page .cta{min-height:40px;padding:8px 12px;border:1px solid #80563f;border-radius:7px;background:var(--panel);color:var(--ink);text-decoration:none;font:650 13px/1.3 system-ui,sans-serif;display:inline-flex;align-items:center}
+  #ember-page .cta{margin-top:20px;background:var(--fire);color:#27140d;border-color:var(--fire)}
+  #ember-page button:focus-visible,#ember-page a:focus-visible{outline:2px solid var(--fire);outline-offset:3px}
+  #ember-page .motion-panel{min-width:0;border:1px solid var(--edge);border-radius:13px;padding:15px;background:linear-gradient(145deg,#39251c,var(--surface) 80%);box-shadow:0 14px 36px #0b050344}
+  #ember-page .motion-panel h3,#ember-page .workspace h3{font-size:16px;font-weight:720}
+  #ember-page .scanner{display:grid;grid-template-columns:55px minmax(0,1fr);gap:12px;align-items:center;margin-top:13px}
+  #ember-page .bot{position:relative;width:49px;height:37px;border:1px solid #d29a73;border-radius:12px 12px 10px 10px;background:linear-gradient(145deg,#5e3d2d,#231710);box-shadow:0 6px 14px #160c0860}
+  #ember-page .bot::before{content:"";position:absolute;width:2px;height:8px;top:-8px;left:23px;background:#dd9e74}
+  #ember-page .antenna{position:absolute;width:5px;height:5px;top:-10px;left:21.5px;border-radius:50%;background:var(--fire);box-shadow:0 0 8px var(--fire)}
+  #ember-page .visor{position:absolute;inset:10px 7px 8px;border:1px solid #8c604c;border-radius:8px;background:#1a100c}
+  #ember-page .eyes{position:absolute;inset:5px 6px;display:flex;justify-content:space-between}
+  #ember-page .eyes i{display:block;width:4px;height:5px;border-radius:3px;background:var(--fire);box-shadow:0 0 5px #ffad6780}
+  #ember-page .records{position:relative;overflow:hidden;border:1px solid var(--edge);border-radius:7px;background:#221511}
+  #ember-page .record{padding:5px 8px;font-size:12px;overflow-wrap:anywhere}
+  #ember-page .record+.record{border-top:1px solid var(--edge)}
+  #ember-page .beam{position:absolute;inset:0 0 auto;height:16px;background:linear-gradient(transparent,#ffb47e49 88%,#ffd5ad);opacity:0;pointer-events:none}
+  #ember-page .routes{display:grid;gap:5px;margin-top:13px}
+  #ember-page .route{display:grid;grid-template-columns:minmax(0,1fr) minmax(89px,max-content);align-items:center;gap:9px;font-size:11px;color:var(--color)}
+  #ember-page .route-status{justify-self:start;border:1px solid transparent;border-radius:5px;padding:0 4px}
+  #ember-page .line{position:relative;height:1px;background:var(--edge)}
+  #ember-page .pulse{position:absolute;top:-2px;left:0;width:23%;height:4px;background:linear-gradient(90deg,transparent,var(--color));opacity:0}
+  #ember-page .workspace{padding:19px;border:1px solid var(--edge);border-radius:12px;background:var(--surface)}
+  #ember-page .audit-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:11px 0 0}
+  #ember-page .audit-summary div{padding:8px 10px;border:1px solid var(--edge);border-radius:7px;background:var(--panel);overflow-wrap:anywhere}
+  #ember-page .audit-summary dt{font-size:12px;color:var(--muted)}
+  #ember-page .audit-summary dd{margin:0;font-size:21px;font-weight:720;color:var(--color)}
+  #ember-page .section-links{margin-top:15px;padding:14px 0 23px;border-top:1px solid var(--edge);display:flex;gap:14px;flex-wrap:wrap}
+  #ember-page .section-links span{color:var(--muted)}
+  #ember-page .letter{display:inline-block}
+  #ember-page .intro .letter{animation:cl-ember-letter .67s cubic-bezier(.18,1,.25,1) both;animation-delay:calc(var(--i)*.13s)}
+  #ember-page .intro .speck{animation:cl-ember-speck .62s ease-out both;animation-delay:calc(var(--i)*.13s + var(--lag))}
+  #ember-page .in-motion .bot{animation:cl-ember-bot 5.4s ease-in-out infinite}
+  #ember-page .in-motion .eyes{animation:cl-ember-blink 5.4s ease-in-out infinite}
+  #ember-page .in-motion .antenna{animation:cl-ember-antenna 5.4s ease-in-out infinite}
+  #ember-page .in-motion .beam{animation:cl-ember-scan 5.4s linear infinite}
+  #ember-page .in-motion .record{animation:cl-ember-record 5.4s ease-out infinite;animation-delay:var(--offset)}
+  #ember-page .in-motion .pulse{animation:cl-ember-route 5.4s linear infinite;animation-delay:var(--offset)}
+  #ember-page .in-motion .route-status{animation:cl-ember-status 5.4s ease-out infinite;animation-delay:var(--offset)}
+  #ember-page .in-motion .ember-field i{animation:cl-ember-drift var(--duration) linear infinite;animation-delay:var(--initial)}
+  #ember-page .paused :is(.bot,.eyes,.antenna,.beam,.record,.pulse,.route-status,.ember-field i){animation-play-state:paused}
+  @keyframes cl-ember-letter{0%,27%{opacity:0;transform:translateY(.14em);filter:blur(3px)} 64%{text-shadow:0 0 16px #ff9e67bb} to{opacity:1;transform:none;filter:none;text-shadow:none}}
+  @keyframes cl-ember-speck{0%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.7)} 20%,68%{opacity:.95} to{opacity:0;transform:translate(0,0) scale(.6)}}
+  @keyframes cl-ember-bot{0%,100%{transform:translateY(0) rotate(-4deg)} 15%{transform:translate(3px,-10px) rotate(5deg)} 54%{transform:translate(3px,5px) rotate(7deg)} 76%{transform:translateY(-6px) rotate(-3deg)}}
+  @keyframes cl-ember-blink{0%,12%,53%,100%{transform:translateX(0) scaleY(1)} 20%,46%{transform:translateX(3px) scaleY(1)} 49%,81%{transform:translateX(1px) scaleY(.17)} 84%{transform:translateX(0) scaleY(1)}}
+  @keyframes cl-ember-antenna{0%,12%,53%,100%{opacity:.6} 17%,46%{opacity:1;box-shadow:0 0 13px 2px var(--fire)}}
+  @keyframes cl-ember-scan{0%,10%{transform:translateY(-100%);opacity:0} 13%{transform:translateY(-85%);opacity:.8} 50%{transform:translateY(370%);opacity:1} 55%,100%{transform:translateY(465%);opacity:0}}
+  @keyframes cl-ember-record{0%,18%,55%,100%{background:transparent} 25%,37%{background:color-mix(in srgb,var(--color) 16%,transparent)}}
+  @keyframes cl-ember-route{0%,24%{left:0;opacity:0} 29%,39%{opacity:.95} 49%,100%{left:77%;opacity:0}}
+  @keyframes cl-ember-status{0%,41%,70%,100%{background:transparent;border-color:transparent} 47%,58%{background:color-mix(in srgb,var(--color) 13%,transparent);border-color:color-mix(in srgb,var(--color) 50%,transparent)}}
+  @keyframes cl-ember-drift{0%{opacity:0;transform:translate(0,24px) scale(.5)} 28%{opacity:.47} 70%{opacity:.24} 100%{opacity:0;transform:translate(var(--drift),-125px) scale(.28)}}
+  @media(max-width:590px){#ember-page .hero{grid-template-columns:1fr}#ember-page .nav button{margin-left:0}#ember-page .audit-summary div{padding:7px}}
+  @media(prefers-reduced-motion:reduce){#ember-page *{animation:none!important}}
+</style>
+<div id="ember-page">
+  <div class="security-grid" aria-hidden="true"></div>
+  <div class="ember-field" aria-hidden="true"></div>
+  <header class="nav"><div class="frame">
+    <span class="brand"><span class="mark" aria-hidden="true"></span>CyberLead <b>AI</b></span>
+    <button type="button" data-play>Play all animations</button>
+    <button type="button" data-pause hidden>Pause live effects</button>
+  </div></header>
+  <div class="frame">
+    <section class="hero" aria-labelledby="ember-headline">
+      <div>
+        <h2 class="headline" id="ember-headline" aria-label="CyberLead AI">CyberLead AI</h2>
+        <p>Find blocked contacts, duplicates, and broken personalization before you launch.</p>
+        <a class="cta" href="#ember-audit-preview">See audit preview ↓</a>
+      </div>
+      <div class="motion-panel">
+        <h3>Live Audit Preview</h3>
+        <div class="scanner">
+          <div class="bot" aria-hidden="true"><i class="antenna"></i><span class="visor"><span class="eyes"><i></i><i></i></span></span></div>
+          <div class="records">
+            <div class="beam" aria-hidden="true"></div>
+            <div class="record" style="--color:var(--ready);--offset:0s">Apex Studio</div>
+            <div class="record" style="--color:var(--review);--offset:.62s">Relay Labs</div>
+            <div class="record" style="--color:var(--excluded);--offset:1.24s">Harbor Systems</div>
+          </div>
+        </div>
+        <div class="routes">
+          <div class="route" style="--color:var(--ready);--offset:0s"><span class="line" aria-hidden="true"><i class="pulse"></i></span><span class="route-status">Ready</span></div>
+          <div class="route" style="--color:var(--review);--offset:.62s"><span class="line" aria-hidden="true"><i class="pulse"></i></span><span class="route-status">Manual Review</span></div>
+          <div class="route" style="--color:var(--excluded);--offset:1.24s"><span class="line" aria-hidden="true"><i class="pulse"></i></span><span class="route-status">Excluded</span></div>
+        </div>
+      </div>
+    </section>
+    <section class="workspace" id="ember-audit-preview" aria-labelledby="ember-summary">
+      <h3 id="ember-summary">Sample CSV Audit</h3>
+      <dl class="audit-summary">
+        <div style="--color:var(--ready)"><dt>Ready</dt><dd>12</dd></div>
+        <div style="--color:var(--review)"><dt>Manual Review</dt><dd>4</dd></div>
+        <div style="--color:var(--excluded)"><dt>Excluded</dt><dd>9</dd></div>
+      </dl>
+    </section>
+    <div class="section-links" aria-label="CyberLead site sections"><span>Domain Deliverability Check</span><span>Case Studies</span><span>Pricing</span></div>
+  </div>
+</div>
+<script>
+  (() => {
+    const page = document.getElementById('ember-page');
+    const heading = page.querySelector('.headline');
+    const play = page.querySelector('[data-play]');
+    const pause = page.querySelector('[data-pause]');
+    const field = page.querySelector('.ember-field');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    for (let number = 0; number < 18; number++) {
+      const spark = document.createElement('i');
+      spark.style.setProperty('--left', 3 + number * 37 % 94 + '%');
+      spark.style.setProperty('--top', 11 + number * 29 % 86 + '%');
+      spark.style.setProperty('--drift', (number % 5 - 2) * 16 + 'px');
+      spark.style.setProperty('--duration', 7 + number % 5 + 's');
+      spark.style.setProperty('--initial', -number * .83 + 's');
+      field.append(spark);
+    }
+    let index = 0;
+    const words = heading.textContent.trim().split(' ');
+    heading.replaceChildren();
+    for (const word of words) {
+      if (index) heading.append(' ');
+      const group = document.createElement('span');
+      group.className = 'name-word';
+      group.setAttribute('aria-hidden', 'true');
+      for (const letter of word) {
+        const glyph = document.createElement('span');
+        glyph.className = 'glyph';
+        glyph.style.setProperty('--i', index++);
+        const shape = document.createElement('span');
+        shape.className = 'letter';
+        shape.textContent = letter;
+        glyph.append(shape);
+        for (let number = 0; number < 15; number++) {
+          const particle = document.createElement('i');
+          particle.className = 'speck';
+          particle.style.setProperty('--x', 16 + (number * 31 % 72) + '%');
+          particle.style.setProperty('--y', 18 + (number * 23 % 69) + '%');
+          particle.style.setProperty('--size', (number % 4 + 2) / 2 + 'px');
+          particle.style.setProperty('--dx', ((number * 29 % 71) - 35) + 'px');
+          particle.style.setProperty('--dy', (22 + number * 19 % 54) + 'px');
+          particle.style.setProperty('--lag', (number % 5) * .024 + 's');
+          glyph.append(particle);
+        }
+        group.append(glyph);
+      }
+      heading.append(group);
+    }
+    function applyPreference() {
+      play.disabled = reduced.matches;
+      play.textContent = reduced.matches ? 'Reduced motion is enabled' : 'Play all animations';
+      pause.hidden = true;
+      page.classList.remove('intro', 'in-motion', 'paused');
+    }
+    applyPreference();
+    reduced.addEventListener('change', applyPreference);
+    function startMotion() {
+      if (reduced.matches) return;
+      page.classList.remove('intro', 'paused');
+      void page.offsetWidth;
+      page.classList.add('intro', 'in-motion');
+      play.textContent = 'Replay Ember Rise';
+      pause.textContent = 'Pause live effects';
+      pause.hidden = false;
+    }
+    play.addEventListener('click', startMotion);
+    pause.addEventListener('click', () => {
+      const stopped = page.classList.toggle('paused');
+      pause.textContent = stopped ? 'Resume live effects' : 'Pause live effects';
+    });
+    requestAnimationFrame(startMotion);
+  })();
+</script>

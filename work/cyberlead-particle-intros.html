@@ -1,0 +1,161 @@
+<style>
+  #cl-particle-intros .scene{position:relative;isolation:isolate;overflow:hidden;box-sizing:border-box;display:grid;place-content:center;justify-items:center;min-height:355px;padding:30px 12px;border:1px solid var(--edge);border-radius:17px;background:radial-gradient(ellipse at 52% 45%,var(--glow),var(--bg) 72%);color:var(--ink);font-family:system-ui,sans-serif}
+  #cl-particle-intros .ash{--bg:#100e1b;--glow:#33254d;--edge:#554268;--ink:#f2e8ff;--accent:#c9a8ff}
+  #cl-particle-intros .embers{--bg:#18110f;--glow:#3f2417;--edge:#6c4934;--ink:#fff4e6;--accent:#ffc784}
+  #cl-particle-intros .starlight{--bg:#091723;--glow:#183b56;--edge:#36566e;--ink:#f0faff;--accent:#8bdeff}
+  #cl-particle-intros .brand-name{position:relative;z-index:1;margin:0 0 25px;font-size:clamp(32px,8.4vw,73px);line-height:1.15;font-weight:760;letter-spacing:-.065em;text-align:center;color:var(--ink)}
+  #cl-particle-intros .word{display:inline-block;white-space:nowrap}
+  #cl-particle-intros .word:last-child{color:var(--accent)}
+  #cl-particle-intros .glyph{display:inline-block}
+  #cl-particle-intros canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #cl-particle-intros button{min-height:44px;z-index:2;padding:8px 14px;border:1px solid var(--edge);border-radius:8px;background:var(--bg);color:var(--ink);font:650 13px system-ui,sans-serif}
+  #cl-particle-intros button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  #cl-particle-intros .ambient{position:absolute;z-index:-1;inset:0;pointer-events:none;background:radial-gradient(var(--edge) 1px,transparent 1px) 0 0/31px 31px;mask-image:radial-gradient(ellipse,black,transparent 78%);opacity:.42}
+</style>
+<div id="cl-particle-intros" class="viz-carousel viz-dotted-background" aria-label="CyberLead AI particle assembly concepts">
+  <section data-variant="Reverse Ash" aria-label="Reverse Ash">
+    <div class="scene ash" aria-label="Reverse Ash intro">
+      <div class="ambient" aria-hidden="true"></div><canvas aria-hidden="true"></canvas>
+      <h2 class="brand-name" aria-label="CyberLead AI">CyberLead AI</h2>
+      <button type="button">Play animation</button>
+    </div>
+  </section>
+  <section data-variant="Ember Rise" aria-label="Ember Rise" hidden>
+    <div class="scene embers" aria-label="Ember Rise intro">
+      <div class="ambient" aria-hidden="true"></div><canvas aria-hidden="true"></canvas>
+      <h2 class="brand-name" aria-label="CyberLead AI">CyberLead AI</h2>
+      <button type="button">Play animation</button>
+    </div>
+  </section>
+  <section data-variant="Starlight Convergence" aria-label="Starlight Convergence" hidden>
+    <div class="scene starlight" aria-label="Starlight Convergence intro">
+      <div class="ambient" aria-hidden="true"></div><canvas aria-hidden="true"></canvas>
+      <h2 class="brand-name" aria-label="CyberLead AI">CyberLead AI</h2>
+      <button type="button">Play animation</button>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('cl-particle-intros');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    for (const scene of root.querySelectorAll('.scene')) {
+      const heading = scene.querySelector('h2');
+      const button = scene.querySelector('button');
+      const canvas = scene.querySelector('canvas');
+      const paint = canvas.getContext('2d');
+      const sampler = document.createElement('canvas');
+      const mask = sampler.getContext('2d', { willReadFrequently: true });
+      if (!paint || !mask) {
+        button.hidden = true;
+        continue;
+      }
+      const mode = scene.classList.contains('ash') ? 'ash' : scene.classList.contains('embers') ? 'embers' : 'stars';
+      const glyphs = [];
+      const words = heading.textContent.trim().split(' ');
+      heading.replaceChildren();
+      for (const word of words) {
+        if (glyphs.length) heading.append(' ');
+        const group = document.createElement('span');
+        group.className = 'word';
+        group.setAttribute('aria-hidden', 'true');
+        for (const letter of word) {
+          const glyph = document.createElement('span');
+          glyph.className = 'glyph';
+          glyph.textContent = letter;
+          group.append(glyph);
+          glyphs.push(glyph);
+        }
+        heading.append(group);
+      }
+      let frame;
+      function reset() {
+        cancelAnimationFrame(frame);
+        frame = undefined;
+        paint.clearRect(0, 0, canvas.width, canvas.height);
+        for (const glyph of glyphs) glyph.style.opacity = '';
+      }
+      function syncMotion() {
+        reset();
+        button.disabled = reduced.matches;
+        button.textContent = reduced.matches ? 'Reduced motion is enabled' : 'Play animation';
+      }
+      reduced.addEventListener('change', syncMotion);
+      syncMotion();
+
+      button.addEventListener('click', () => {
+        if (reduced.matches) return;
+        reset();
+        const bounds = scene.getBoundingClientRect();
+        const scale = Math.min(devicePixelRatio || 1, 2);
+        canvas.width = Math.round(bounds.width * scale);
+        canvas.height = Math.round(bounds.height * scale);
+        paint.setTransform(scale, 0, 0, scale, 0, 0);
+        const accent = getComputedStyle(scene).getPropertyValue('--accent').trim();
+        const groups = glyphs.map((glyph) => {
+          const box = glyph.getBoundingClientRect();
+          const style = getComputedStyle(glyph);
+          const font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+          sampler.width = Math.ceil(box.width + 10);
+          sampler.height = Math.ceil(box.height + 10);
+          mask.font = font;
+          mask.fillStyle = '#fff';
+          const metrics = mask.measureText(glyph.textContent);
+          const ascent = metrics.fontBoundingBoxAscent ?? parseFloat(style.fontSize) * .8;
+          const descent = metrics.fontBoundingBoxDescent ?? parseFloat(style.fontSize) * .2;
+          mask.fillText(glyph.textContent, 5, 5 + (box.height - ascent - descent) / 2 + ascent);
+          const { data } = mask.getImageData(0, 0, sampler.width, sampler.height);
+          const particles = [];
+          const step = box.height < 54 ? 2 : 3;
+          for (let y = 2; y < sampler.height; y += step) {
+            for (let x = 2; x < sampler.width; x += step) {
+              if (data[(y * sampler.width + x) * 4 + 3] < 120) continue;
+              const angle = Math.random() * Math.PI * 2;
+              const distance = 35 + Math.random() * 90;
+              const dx = mode === 'ash' ? 14 + distance * .75 : mode === 'embers' ? Math.cos(angle) * distance * .47 : Math.cos(angle) * distance;
+              const dy = mode === 'ash' ? (Math.random() - .65) * distance : mode === 'embers' ? 22 + distance * .76 : Math.sin(angle) * distance;
+              particles.push({ x: box.left - bounds.left + x - 5, y: box.top - bounds.top + y - 5, dx, dy,
+                size: .7 + Math.random() * 1.9, lag: Math.random() * .22, turn: Math.sin(angle) * 17 });
+            }
+          }
+          glyph.style.opacity = '0';
+          return particles;
+        });
+        const start = performance.now();
+        const duration = 710;
+        const interval = 144;
+        const limit = duration + interval * (groups.length - 1);
+        button.textContent = 'Replay animation';
+        function draw(time) {
+          const elapsed = time - start;
+          paint.clearRect(0, 0, bounds.width, bounds.height);
+          for (const [index, particles] of groups.entries()) {
+            const phase = (elapsed - index * interval) / duration;
+            if (phase < 0) continue;
+            glyphs[index].style.opacity = String(Math.min(1, Math.max(0, (phase - .57) / .34)));
+            if (phase >= 1) continue;
+            for (const particle of particles) {
+              const progress = Math.max(0, (phase - particle.lag) / (1 - particle.lag));
+              const distance = (1 - progress) ** 2.35;
+              paint.globalAlpha = Math.min(1, progress * 4) * (1 - Math.max(0, (phase - .7) / .3)) * .84;
+              paint.fillStyle = accent;
+              const x = particle.x + particle.dx * distance;
+              const y = particle.y + particle.dy * distance + Math.sin(progress * Math.PI) * particle.turn;
+              paint.fillRect(x, y, particle.size, particle.size);
+            }
+          }
+          paint.globalAlpha = 1;
+          if (elapsed < limit) frame = requestAnimationFrame(draw);
+          else reset();
+        }
+        frame = requestAnimationFrame(draw);
+      });
+      let previousWidth = heading.getBoundingClientRect().width;
+      new ResizeObserver(([entry]) => {
+        const width = entry.contentRect.width;
+        if (frame !== undefined && Math.abs(width - previousWidth) > 1) reset();
+        previousWidth = width;
+      }).observe(heading);
+    }
+  })();
+</script>

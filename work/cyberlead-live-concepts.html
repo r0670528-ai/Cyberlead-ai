@@ -1,0 +1,90 @@
+<style>
+  #cl-live .concept {--base:#101823;--line:#314760;--light:#91d9ff;--mint:#79edc5;min-height:320px;padding:clamp(16px,5vw,32px);background:radial-gradient(ellipse at 55% 15%,#1b3147,var(--base) 75%);border-radius:16px;color:#eff6ff;font:14px/1.4 system-ui,sans-serif}
+  #cl-live h2 {margin:0 0 5px;color:inherit;font-size:clamp(22px,5vw,32px)}
+  #cl-live p {margin:0;color:#afc0d4}
+  #cl-live button {margin-top:14px;padding:8px 14px;min-height:44px;font:inherit;color:#e9f6ff;background:#20364b;border:1px solid #547692;border-radius:7px}
+  #cl-live .stage {min-height:158px;margin-top:14px;display:grid;align-content:center;gap:9px}
+  #cl-live .step {display:grid;grid-template-columns:minmax(72px,max-content) minmax(30px,1fr) minmax(72px,max-content);gap:10px;align-items:center;font-size:12px}
+  #cl-live .pill {padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#172637;text-align:center}
+  #cl-live .lane {position:relative;height:1px;background:var(--line)}
+  #cl-live .spark {position:absolute;width:8px;height:8px;top:-3px;left:0;border-radius:50%;background:var(--light);box-shadow:0 0 12px var(--light);opacity:0;animation:cl-stream 3s linear infinite;animation-delay:var(--delay,0s)}
+  #cl-live .step:nth-child(2) {--delay:-1s;--light:#ffcf8b}
+  #cl-live .step:nth-child(3) {--delay:-2s;--light:#79edc5}
+  #cl-live .radar-stage {min-height:158px;display:flex;align-items:center;justify-content:center;gap:clamp(10px,4vw,28px);flex-wrap:wrap;margin-top:14px}
+  #cl-live .radar {position:relative;width:122px;aspect-ratio:1;border-radius:50%;overflow:hidden;background:repeating-radial-gradient(circle,transparent 0 18px,#36536a 19px 20px);border:1px solid #36536a}
+  #cl-live .sweep {position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 65%,#79edc54a 99%,var(--mint));animation:cl-sweep 4s linear infinite}
+  #cl-live .hit {position:absolute;left:var(--x);top:var(--y);width:7px;height:7px;border-radius:50%;background:var(--mint);animation:cl-hit 4s ease-out infinite;animation-delay:var(--delay)}
+  #cl-live .checks {list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:13px}
+  #cl-live .checks li::before {content:"✓";margin-right:8px;color:var(--mint)}
+  #cl-live .print {position:relative;overflow:hidden;padding:9px 12px;border:1px solid var(--line);border-radius:7px;background:#172637}
+  #cl-live .print strong {float:right;color:var(--mint)}
+  #cl-live .print::after {content:"";position:absolute;inset:0 auto 0 0;width:28%;background:linear-gradient(90deg,transparent,#83cbff35,transparent);opacity:0;animation:cl-print 3.6s ease-in-out infinite;animation-delay:var(--delay,0s)}
+  #cl-live .print:nth-child(2) {--delay:-2.4s}
+  #cl-live .print:nth-child(3) {--delay:-1.2s}
+  #cl-live .spark,#cl-live .sweep,#cl-live .hit,#cl-live .print::after {animation-play-state:paused}
+  #cl-live .running .spark,#cl-live .running .sweep,#cl-live .running .hit,#cl-live .running .print::after {animation-play-state:running}
+  @keyframes cl-stream {0% {left:0;opacity:0} 12%,72% {opacity:1} 85%,100% {left:calc(100% - 8px);opacity:0}}
+  @keyframes cl-sweep {to {transform:rotate(360deg)}}
+  @keyframes cl-hit {0%,100% {opacity:.45} 18% {opacity:1;box-shadow:0 0 12px var(--mint)} 52% {opacity:.45}}
+  @keyframes cl-print {0% {left:-28%;opacity:0} 12%,45% {opacity:1} 65%,100% {left:100%;opacity:0}}
+  @media(prefers-reduced-motion:reduce) {#cl-live .spark,#cl-live .sweep,#cl-live .hit,#cl-live .print::after {animation:none}}
+</style>
+<div id="cl-live" class="viz-carousel viz-dotted-background" aria-label="CyberLead AI live animation concepts">
+  <section data-variant="Signal Routing" aria-label="Signal Routing">
+    <div class="concept">
+      <h2>Signal Routing</h2>
+      <p>Sample lead rows flow into three audit outcomes.</p>
+      <div class="stage" aria-label="Pre-flight routes for Ready, Manual Review, and Excluded leads">
+        <div class="step"><span class="pill">Lead CSV</span><span class="lane" aria-hidden="true"><i class="spark"></i></span><span class="pill">Ready</span></div>
+        <div class="step"><span class="pill">Lead CSV</span><span class="lane" aria-hidden="true"><i class="spark"></i></span><span class="pill">Manual Review</span></div>
+        <div class="step"><span class="pill">Lead CSV</span><span class="lane" aria-hidden="true"><i class="spark"></i></span><span class="pill">Excluded</span></div>
+      </div>
+      <button type="button" aria-pressed="false">Play live preview</button>
+    </div>
+  </section>
+  <section data-variant="Pre-Flight Radar" aria-label="Pre-Flight Radar" hidden>
+    <div class="concept">
+      <h2>Pre-Flight Radar</h2>
+      <p>A soft sweep brings the audit checks into focus.</p>
+      <div class="radar-stage">
+        <div class="radar" aria-hidden="true">
+          <div class="sweep"></div>
+          <span class="hit" style="--x:61%;--y:25%;--delay:-.3s"></span>
+          <span class="hit" style="--x:70%;--y:65%;--delay:-2.6s"></span>
+          <span class="hit" style="--x:26%;--y:44%;--delay:-1s"></span>
+        </div>
+        <ul class="checks"><li>Email syntax</li><li>Duplicate detection</li><li>Suppression list</li></ul>
+      </div>
+      <button type="button" aria-pressed="false">Play live preview</button>
+    </div>
+  </section>
+  <section data-variant="CSV Scan" aria-label="CSV Scan" hidden>
+    <div class="concept">
+      <h2>CSV Scan</h2>
+      <p>A scanning light moves through sample audit results.</p>
+      <div class="stage">
+        <div class="print">Apex Studio <strong>Ready</strong></div>
+        <div class="print">Relay Labs <strong>Manual Review</strong></div>
+        <div class="print">Harbor Systems <strong>Excluded</strong></div>
+      </div>
+      <button type="button" aria-pressed="false">Play live preview</button>
+    </div>
+  </section>
+</div>
+<script>
+  (() => {
+    const root = document.getElementById('cl-live');
+    for (const preview of root.querySelectorAll('.concept')) {
+      const button = preview.querySelector('button');
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        button.disabled = true;
+        button.textContent = 'Reduced motion is enabled';
+      }
+      button.addEventListener('click', () => {
+        const playing = preview.classList.toggle('running');
+        button.setAttribute('aria-pressed', String(playing));
+        button.textContent = playing ? 'Pause live preview' : 'Play live preview';
+      });
+    }
+  })();
+</script>

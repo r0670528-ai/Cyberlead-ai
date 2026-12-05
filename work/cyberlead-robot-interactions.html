@@ -1,0 +1,122 @@
+<style>
+  #cyberlead-robot-lab .mock {
+    --surface:#1b1311;--panel:#281c17;--panel-hover:#35241d;--border:#5d4032;--accent:#ffbf87;--paper:#fff0e4;--muted:#d9baab;
+    min-height:425px;padding:clamp(16px,4vw,32px);border:1px solid var(--border);border-radius:16px;
+    color:var(--paper);background:radial-gradient(ellipse at 85% 16%,#5b342675,transparent 62%),var(--surface);font:14px/1.5 system-ui,sans-serif;
+  }
+  #cyberlead-robot-lab .mock * {box-sizing:border-box}
+  #cyberlead-robot-lab .mock h2,#cyberlead-robot-lab .mock p {margin:0;color:inherit}
+  #cyberlead-robot-lab .mock h2 {font-size:clamp(25px,5vw,42px);letter-spacing:-.05em;line-height:1.1}
+  #cyberlead-robot-lab .mock h2 b {color:var(--accent)}
+  #cyberlead-robot-lab .mock .caption {margin-block:4px 18px;color:var(--muted);font-size:13px}
+  #cyberlead-robot-lab .content {display:grid;gap:10px}
+  #cyberlead-robot-lab .features {display:grid;gap:9px}
+  #cyberlead-robot-lab .feature {width:100%;min-height:53px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px 12px;text-align:left;border:1px solid var(--border);border-radius:8px;background:var(--panel);color:var(--paper);font:650 14px/1.35 system-ui,sans-serif}
+  #cyberlead-robot-lab .feature:hover,#cyberlead-robot-lab .feature[aria-pressed=true] {border-color:var(--accent);background:var(--panel-hover)}
+  #cyberlead-robot-lab .feature:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+  #cyberlead-robot-lab .arrow {color:var(--accent)}
+  #cyberlead-robot-lab .helper {display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;min-height:88px;padding:11px;border:1px solid var(--border);border-radius:9px;background:#221611}
+  #cyberlead-robot-lab .helper strong {display:block;color:var(--accent);font-size:13px}
+  #cyberlead-robot-lab .helper p {font-size:12px;color:var(--muted);line-height:1.45}
+  #cyberlead-robot-lab .robot {--robot-light:var(--accent);display:block;position:relative;width:42px;height:32px;border:1px solid color-mix(in srgb,var(--robot-light) 65%,#513729);border-radius:11px;background:linear-gradient(145deg,#5b4136,#211410);box-shadow:0 5px 13px #10070485;transform-origin:center}
+  #cyberlead-robot-lab .robot::before {content:"";position:absolute;width:2px;height:7px;top:-7px;left:19px;background:var(--robot-light)}
+  #cyberlead-robot-lab .robot::after {content:"";position:absolute;left:17.5px;top:-10px;width:5px;height:5px;border-radius:50%;background:var(--robot-light);box-shadow:0 0 8px var(--robot-light)}
+  #cyberlead-robot-lab .visor {position:absolute;inset:8px 5px 6px;border:1px solid #966649;border-radius:6px;background:#190e09}
+  #cyberlead-robot-lab .visor::before,#cyberlead-robot-lab .visor::after {content:"";position:absolute;top:4px;width:4px;height:5px;border-radius:3px;background:var(--robot-light);box-shadow:0 0 7px var(--robot-light)}
+  #cyberlead-robot-lab .visor::before {left:6px}
+  #cyberlead-robot-lab .visor::after {right:6px}
+  #cyberlead-robot-lab [data-active="0"] .robot {--robot-light:#ffc28b}
+  #cyberlead-robot-lab [data-active="1"] .robot {--robot-light:#b7eac5}
+  #cyberlead-robot-lab [data-active="2"] .robot {--robot-light:#ffad9f}
+  #cyberlead-robot-lab .pulse .robot {animation:cl-robot-hop .44s ease-out}
+  #cyberlead-robot-lab .pulse .visor {animation:cl-robot-look .52s ease-out}
+  #cyberlead-robot-lab .inline .helper {margin-top:7px;border-color:#845c45}
+  #cyberlead-robot-lab .inline .feature-item:has(.helper) .arrow {transform:rotate(90deg)}
+  #cyberlead-robot-lab .desk .content {grid-template-columns:minmax(0,1fr) minmax(200px,.82fr);align-items:stretch}
+  #cyberlead-robot-lab .desk .helper {align-content:center;grid-template-columns:1fr;justify-items:center;text-align:center;padding:14px;gap:13px}
+  #cyberlead-robot-lab .desk .robot {scale:1.22}
+  #cyberlead-robot-lab .desk .pulse .robot {animation-name:cl-robot-pivot}
+  #cyberlead-robot-lab .scan .features {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #cyberlead-robot-lab .scan .feature {position:relative;overflow:hidden;min-height:64px}
+  #cyberlead-robot-lab .scan .helper {margin-top:4px}
+  #cyberlead-robot-lab .scan .pulse .feature[aria-pressed=true]::after {content:"";pointer-events:none;position:absolute;inset:0 auto 0 0;width:40%;background:linear-gradient(90deg,transparent,#ffc28b40,transparent);animation:cl-robot-scan .56s ease-out both}
+  @keyframes cl-robot-hop {0%{transform:translateY(4px) scale(.91)} 42%{transform:translateY(-6px) rotate(-8deg)} 100%{transform:none}}
+  @keyframes cl-robot-pivot {28%{transform:rotate(12deg) translateY(-8px)} 56%{transform:rotate(-7deg) translateY(-3px)}}
+  @keyframes cl-robot-look {32%{transform:translateX(2px)} 63%{transform:scaleY(.46)}}
+  @keyframes cl-robot-scan {from{transform:translateX(-110%)} to{transform:translateX(255%);opacity:0}}
+  @media(max-width:520px) {
+    #cyberlead-robot-lab .mock {min-height:465px}
+    #cyberlead-robot-lab .desk .content,#cyberlead-robot-lab .scan .features {grid-template-columns:1fr}
+    #cyberlead-robot-lab .desk .helper {grid-template-columns:44px minmax(0,1fr);text-align:left;justify-items:start}
+  }
+  @media(prefers-reduced-motion:reduce) {#cyberlead-robot-lab .mock * {animation:none!important}}
+</style>
+<div id="cyberlead-robot-lab" class="viz-carousel viz-dotted-background" aria-label="CyberLead AI robot interaction concepts" data-previous-label="Предыдущий вариант" data-next-label="Следующий вариант">
+  <section class="mock inline" data-variant="Inline Guide" aria-label="Inline Guide">
+    <h2>CyberLead <b>AI</b></h2><p class="caption">Outbound Audit</p>
+    <div class="content"></div>
+  </section>
+  <section class="mock desk" data-variant="Audit Companion" aria-label="Audit Companion" hidden>
+    <h2>CyberLead <b>AI</b></h2><p class="caption">Agency Launch QA</p>
+    <div class="content"></div>
+  </section>
+  <section class="mock scan" data-variant="Signal Scanner" aria-label="Signal Scanner" hidden>
+    <h2>CyberLead <b>AI</b></h2><p class="caption">Pre-Flight Checks</p>
+    <div class="content"></div>
+  </section>
+</div>
+<template id="cl-robot-features-template">
+    <div class="features" aria-label="Audit tools">
+      <div class="feature-item"><button class="feature" type="button" aria-pressed="true">Audit my CSV <span class="arrow" aria-hidden="true">→</span></button></div>
+      <div class="feature-item"><button class="feature" type="button" aria-pressed="false">Domain Deliverability Check <span class="arrow" aria-hidden="true">→</span></button></div>
+      <div class="feature-item"><button class="feature" type="button" aria-pressed="false">Campaign Dry Run <span class="arrow" aria-hidden="true">→</span></button></div>
+    </div>
+    <div class="helper">
+      <span class="robot" aria-hidden="true"><span class="visor"></span></span>
+      <div><strong class="task"></strong><p class="description"></p></div>
+    </div>
+</template>
+<script>
+  (() => {
+    const root = document.getElementById('cyberlead-robot-lab');
+    const template = document.getElementById('cl-robot-features-template');
+    const tools = [
+      ['Inspect the lead list', 'Find duplicates and blocked contacts, then review what needs fixing before export.'],
+      ['Look up domain records', 'Check public SPF, DMARC and MX records for the sending domain.'],
+      ['Preview a finished email', 'Fill in template variables from Ready rows and flag missing values before launch.'],
+    ];
+    for (const mock of root.querySelectorAll('.mock')) {
+      const content = mock.querySelector('.content');
+      content.append(template.content.cloneNode(true));
+      const items = [...content.querySelectorAll('.feature-item')];
+      const buttons = items.map((item) => item.querySelector('button'));
+      const helper = content.querySelector('.helper');
+      const task = helper.querySelector('.task');
+      const description = helper.querySelector('.description');
+      const inline = mock.classList.contains('inline');
+      let selected = -1;
+      function select(index, animate) {
+        if (index === selected) return;
+        selected = index;
+        mock.dataset.active = String(index);
+        task.textContent = tools[index][0];
+        description.textContent = tools[index][1];
+        buttons.forEach((button, position) => button.setAttribute('aria-pressed', String(position === index)));
+        if (inline) items[index].append(helper);
+        if (animate) {
+          mock.classList.remove('pulse');
+          void mock.offsetWidth;
+          mock.classList.add('pulse');
+        }
+      }
+      buttons.forEach((button, index) => {
+        button.addEventListener('pointerenter', (event) => {
+          if (event.pointerType !== 'touch') select(index, true);
+        });
+        button.addEventListener('focus', () => select(index, true));
+        button.addEventListener('click', () => select(index, true));
+      });
+      select(0, false);
+    }
+  })();
+</script>
