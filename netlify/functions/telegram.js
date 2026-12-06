@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { Resolver } from 'node:dns/promises';
+import { auditDomain, normalizeDomain } from '../lib/dns-audit.js';
 
 const AUDITOR_URL = 'https://cyberlead.netlify.app';
 const WELCOME = '👋 <b>Добро пожаловать в CyberLead AI!</b>\n\nЯ помогу проверить техническую готовность вашего домена к холодным B2B-рассылкам (MX, SPF, DMARC) и собрать базу целевых ЛПР в США/Европе.\n\nВыберите действие ниже или просто отправьте мне любой домен (например: <code>stripe.com</code>):';
@@ -63,77 +63,35 @@ function parseUpdate(body) {
   return body;
 }
 
-function normalizeDomain(text) {
-  const domain = text.trim().toLowerCase()
-    .replace(/^https?:\/\//, '')
-    .replace(/^www\./, '')
-    .replace(/\/+$/, '');
-  if (domain.length > 253 || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return '';
-  return domain.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
-    ? domain : '';
-}
-
-async function lookup(query) {
-  try {
-    return { records: await query(), unavailable: false };
-  } catch (error) {
-    return { records: [], unavailable: !['ENODATA', 'ENOTFOUND'].includes(error?.code) };
-  }
-}
-
-function mxProvider(exchange) {
-  const host = exchange.toLowerCase().replace(/\.$/, '');
-  const belongsTo = (suffix) => host === suffix || host.endsWith('.' + suffix);
-  if (belongsTo('google.com') || belongsTo('googlemail.com')) return 'Google Workspace';
-  if (belongsTo('outlook.com')) return 'Microsoft 365';
-  if (belongsTo('yandex.net')) return 'Yandex';
-  return 'Собственный MX / шлюз';
-}
-
-function describeMx(answer) {
-  if (answer.unavailable) return { status: 'unknown', text: '⚠️ <b>MX:</b> DNS-запрос не завершился. Повторите проверку.' };
-  if (answer.records.length === 1 && answer.records[0].priority === 0 && ['', '.'].includes(answer.records[0].exchange)) {
-    return { status: 'missing', text: '❌ <b>MX:</b> Null MX. Домен явно не принимает входящие письма.' };
-  }
-  const hosts = answer.records.filter(({ exchange }) => exchange && exchange !== '.')
-    .sort((a, b) => a.priority - b.priority);
-  if (!hosts.length) return { status: 'missing', text: '❌ <b>MX:</b> явные записи не найдены. Проверьте настройку входящей почты.' };
-  const providers = [...new Set(hosts.map(({ exchange }) => mxProvider(exchange)))].join(', ');
+function describeMx({ status, nullMx, hosts, providers }) {
+  if (status === 'unknown') return '⚠️ <b>MX:</b> DNS-запрос не завершился. Повторите проверку.';
+  if (nullMx) return '❌ <b>MX:</b> Null MX. Домен явно не принимает входящие письма.';
+  if (status === 'missing') return '❌ <b>MX:</b> явные записи не найдены. Проверьте настройку входящей почты.';
+  const providerNames = providers.map((provider) => provider === 'custom' ? 'Собственный MX / шлюз' : provider);
   const names = hosts.slice(0, 4).map(({ priority, exchange }) => `<code>${priority} ${htmlEscape(exchange)}</code>`);
   if (hosts.length > names.length) names.push(`+ ещё ${hosts.length - names.length}`);
-  return { status: 'ok', text: `✅ <b>MX:</b> ${providers}\n${names.join(', ')}` };
+  return `✅ <b>MX:</b> ${providerNames.join(', ')}\n${names.join(', ')}`;
 }
 
-function describeTxt(answer, type) {
-  if (answer.unavailable) return { status: 'unknown', text: `⚠️ <b>${type}:</b> DNS-запрос не завершился. Повторите проверку.` };
-  const spf = type === 'SPF';
-  const version = spf ? /^v=spf1(?:\s|$)/i : /^v=DMARC1(?:\s*;|$)/i;
-  const records = answer.records.map((chunks) => chunks.join('').trim()).filter((record) => version.test(record));
-  if (!records.length) return { status: 'missing', text: `❌ <b>${type}:</b> запись не найдена.` };
-  if (records.length > 1) return { status: 'warning', text: `⚠️ <b>${type}:</b> найдено несколько записей. Проверьте конфигурацию.` };
-  if (spf) return { status: 'ok', text: '✅ <b>SPF:</b> найдена запись <code>v=spf1</code>.' };
-  const policy = records[0].match(/(?:^|;)\s*p\s*=\s*(none|quarantine|reject)\s*(?:;|$)/i)?.[1].toLowerCase();
-  if (!policy) return { status: 'warning', text: '⚠️ <b>DMARC:</b> запись найдена, но политика <code>p=</code> отсутствует или некорректна.' };
-  if (policy === 'none') return { status: 'warning', text: '⚠️ <b>DMARC:</b> <code>p=none</code> — режим мониторинга.' };
-  return { status: 'ok', text: `✅ <b>DMARC:</b> <code>p=${policy}</code>.` };
+function describeTxt({ status, multiple, policy }, type) {
+  if (status === 'unknown') return `⚠️ <b>${type}:</b> DNS-запрос не завершился. Повторите проверку.`;
+  if (status === 'missing') return `❌ <b>${type}:</b> запись не найдена.`;
+  if (multiple) return `⚠️ <b>${type}:</b> найдено несколько записей. Проверьте конфигурацию.`;
+  if (type === 'SPF') return '✅ <b>SPF:</b> найдена запись <code>v=spf1</code>.';
+  if (!policy) return '⚠️ <b>DMARC:</b> запись найдена, но политика <code>p=</code> отсутствует или некорректна.';
+  if (policy === 'none') return '⚠️ <b>DMARC:</b> <code>p=none</code> — режим мониторинга.';
+  return `✅ <b>DMARC:</b> <code>p=${policy}</code>.`;
 }
 
-async function auditDomain(domain) {
-  const resolver = new Resolver({ timeout: 2000, tries: 2 });
-  const [mx, spf, dmarc] = await Promise.all([
-    lookup(() => resolver.resolveMx(domain)),
-    lookup(() => resolver.resolveTxt(domain)),
-    lookup(() => resolver.resolveTxt('_dmarc.' + domain)),
-  ]);
-  const checks = [describeMx(mx), describeTxt(spf, 'SPF'), describeTxt(dmarc, 'DMARC')];
-  let verdict = '✅ Основные DNS-записи найдены. Перед запуском проверьте DKIM и аутентификацию по заголовкам тестового письма.';
-  if (checks.some(({ status }) => status === 'missing')) {
-    verdict = '❌ Базовая DNS-проверка не пройдена. Проверьте отсутствующие записи перед запуском.';
-  } else if (checks.some(({ status }) => status !== 'ok')) {
-    verdict = '⚠️ Готовность подтверждена частично. Разберите предупреждения и повторите проверку перед запуском.';
-  }
-  return [`🔍 <b>DNS-аудит</b> · <code>${htmlEscape(domain)}</code>`, ...checks.map(({ text }) => text),
-    '<b>Вердикт</b>\n' + verdict, 'DNS-аудит не прогнозирует попадание писем во входящие.'].join('\n\n');
+async function formatAudit(domain) {
+  const { mx, spf, dmarc, verdict } = await auditDomain(domain);
+  const summary = {
+    ok: '✅ Основные DNS-записи найдены. Перед запуском проверьте DKIM и аутентификацию по заголовкам тестового письма.',
+    missing: '❌ Базовая DNS-проверка не пройдена. Проверьте отсутствующие записи перед запуском.',
+    warning: '⚠️ Готовность подтверждена частично. Разберите предупреждения и повторите проверку перед запуском.',
+  };
+  return [`🔍 <b>DNS-аудит</b> · <code>${htmlEscape(domain)}</code>`, describeMx(mx), describeTxt(spf, 'SPF'), describeTxt(dmarc, 'DMARC'),
+    '<b>Вердикт</b>\n' + summary[verdict], 'DNS-аудит не прогнозирует попадание писем во входящие.'].join('\n\n');
 }
 
 function hasChatId(chatId) {
@@ -179,7 +137,7 @@ async function handleMessage(message, adminChatId) {
   }
   const domain = normalizeDomain(text);
   if (domain) {
-    await sendMessage(chatId, await auditDomain(domain), REPORT_MENU);
+    await sendMessage(chatId, await formatAudit(domain), REPORT_MENU);
     return;
   }
   if (text.startsWith('@') || /\s/.test(text) || text.length > 20) {

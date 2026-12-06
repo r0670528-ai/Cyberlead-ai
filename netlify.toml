@@ -6,3 +6,9 @@
   to = "/.netlify/functions/telegram"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/api/slack"
+  to = "/.netlify/functions/slack"
+  status = 200
+  force = true
