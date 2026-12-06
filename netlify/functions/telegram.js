@@ -191,26 +191,37 @@ async function handleMessage(message, adminChatId) {
   await sendMessage(chatId, DOMAIN_PROMPT);
 }
 
-export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(200).json({ ok: true });
+function json(statusCode, ok) {
+  return {
+    statusCode,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ok }),
+  };
+}
+
+export const handler = async (event, context) => {
+  if (event.httpMethod !== 'POST') return json(200, true);
   const { TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, TELEGRAM_WEBHOOK_SECRET } = process.env;
-  if (!matchesSecret(TELEGRAM_WEBHOOK_SECRET?.trim(), req.headers?.['x-telegram-bot-api-secret-token'])) {
-    return res.status(403).json({ ok: false });
+  const suppliedSecret = Object.entries(event.headers ?? {})
+    .find(([name]) => name.toLowerCase() === 'x-telegram-bot-api-secret-token')?.[1];
+  if (!matchesSecret(TELEGRAM_WEBHOOK_SECRET?.trim(), suppliedSecret)) {
+    return json(403, false);
   }
-  if (!TELEGRAM_BOT_TOKEN?.trim()) return res.status(503).json({ ok: false });
+  if (!TELEGRAM_BOT_TOKEN?.trim()) return json(503, false);
   let update;
   try {
-    update = parseUpdate(req.body);
+    const body = event.isBase64Encoded ? Buffer.from(event.body, 'base64') : event.body;
+    update = parseUpdate(body);
   } catch {
-    return res.status(400).json({ ok: false });
+    return json(400, false);
   }
   try {
     if (update.callback_query) await handleCallback(update.callback_query);
     else if (update.message) await handleMessage(update.message, ADMIN_CHAT_ID?.trim());
-    return res.status(200).json({ ok: true });
+    return json(200, true);
   } catch {
     // Fetch errors can contain the token-bearing URL, so keep logs free of error details and chat data.
     console.error('Telegram webhook could not deliver the reply.');
-    return res.status(502).json({ ok: false });
+    return json(502, false);
   }
-}
+};
