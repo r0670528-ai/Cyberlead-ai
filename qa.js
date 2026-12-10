@@ -77,47 +77,9 @@ const LaunchQA = (() => {
     }
     const text = template.replace(/\{\{\s*([\p{L}\p{N}_. -]+)\s*\}\}/gu, (placeholder, name) =>
       values.get(audit.keyOf(name)) || placeholder);
-    const words = (text.match(/[\p{L}\p{N}]+(?:[’'-][\p{L}\p{N}]+)*/gu) ?? []).length;
-    const matches = [...text.matchAll(/\b(?:free|guarantee|discount|buy\s+now)\b|\b100%(?!\d)/gi)];
-    return { text, words, matches, issues: audit.copyIssues(text) };
-  }
-
-  async function dns(name, type, signal) {
-    const request = new URL('https://cloudflare-dns.com/dns-query');
-    request.search = new URLSearchParams({ name, type });
-    const timeout = AbortSignal.timeout(6500);
-    const response = await fetch(request, {
-      headers: { Accept: 'application/dns-json' },
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    });
-    if (!response.ok) throw new Error('DNS service returned HTTP ' + response.status);
-    const result = await response.json();
-    if (![0, 3].includes(result.Status) || result.TC) throw new Error('DNS query could not be verified');
-    const code = type === 'MX' ? 15 : 16;
-    return { status: result.Status === 3 ? 'nxdomain' : 'ok',
-      records: (result.Answer ?? []).filter((answer) => answer.type === code).map((answer) => answer.data) };
-  }
-
-  function mxResult(answer) {
-    if (answer.status === 'nxdomain') return { status: 'nxdomain' };
-    const hosts = answer.records.map((record) => record.trim().split(/\s+/)[1]?.toLowerCase()).filter(Boolean);
-    if (!hosts.length) return { status: 'missing' };
-    if (hosts.length === 1 && hosts[0] === '.') return { status: 'null' };
-    const on = (hostname, suffix) => hostname === suffix || hostname.endsWith('.' + suffix);
-    const providers = hosts.map((host) => {
-      host = host.replace(/\.$/, '');
-      if (on(host, 'aspmx.l.google.com') || host === 'smtp.google.com') return 'Google Workspace';
-      if (on(host, 'mail.protection.outlook.com') || on(host, 'mail.eo.outlook.com')) return 'Microsoft 365';
-      return 'Custom/Gateway';
-    });
-    return { status: 'found', provider: new Set(providers).size === 1 ? providers[0] : 'Custom/Gateway', hosts };
-  }
-
-  function txtRecords(answer, version) {
-    return answer.records.map((record) => record.trim().replace(/"\s+"/g, '').replace(/^"|"$/g, ''))
-      .filter((record) => new RegExp('^v=' + version + '(?:[;\\s]|$)', 'i').test(record));
+    const report = SpamShield.analyzeCopy(text);
+    const matches = report.matches.map((match) => Object.assign([match.text], { index: match.index }));
+    return { text, words: report.words, matches, issues: report.issues };
   }
 
   // Store the two small launch-pack members in a standards-compatible ZIP.
@@ -173,7 +135,5 @@ const LaunchQA = (() => {
     return new Blob([...chunks, ...central, end.buffer], { type: 'application/zip' });
   }
 
-  return { snapshot, compare, reviewSample, dryRun, dns, mxResult, txtRecords, zip };
+  return { snapshot, compare, reviewSample, dryRun, dns: Audit.dns, mxResult: Audit.mxResult, zip };
 })();
-
-if (typeof module === 'object' && module.exports) module.exports = LaunchQA;

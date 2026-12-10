@@ -1,4 +1,7 @@
-'use strict';
+import CSV from './csv.js';
+import { copyIssues } from './spamShield.js';
+export { dns, mxResult, auditDomain } from './dns.js';
+export { CSV, copyIssues };
 
 const Audit = (() => {
   const fields = [
@@ -11,6 +14,7 @@ const Audit = (() => {
     { key: 'opener', label: 'Opener / Personalization', aliases: 'opener|icebreaker|personalization|personalisation|first line|opening line|personalized opener' },
     { key: 'source', label: 'Source URL', aliases: 'source url|opener source url|evidence url|personalization source|source link' },
     { key: 'title', label: 'Job Title', aliases: 'job title|title|position|role|person title|headline' },
+    { key: 'verification', label: 'Email Verification Status', aliases: 'verification|email verification status|email status|verification status|deliverability status|catch all|is catch all|accept all|is accept all|catchall|email verification|email deliverability|email result|email verification result' },
     { key: 'id', label: 'Contact ID', aliases: 'cyberlead contact id|contact id|lead id|external record id|person id|apollo contact id' },
   ];
   const neutralOpener = 'I wanted to introduce myself and see if a quick conversation would be useful.';
@@ -65,13 +69,6 @@ const Audit = (() => {
   function cleanFirst(value) {
     if (value !== value.toUpperCase() && value !== value.toLowerCase()) return value;
     return value.toLowerCase().replace(/(^|[\s.'’\-])\p{L}/gu, (letter) => letter.toUpperCase());
-  }
-
-  function copyIssues(text) {
-    const issues = [];
-    if (/{{|}}/.test(text)) issues.push('Unresolved template variable');
-    if (/\bas an ai\b|\b(?:could(?:n't| not)|unable to|cannot) access\b|\b(?:http|error|status)\s*[:#-]?\s*(?:403|404)\b|\b(?:403\s+forbidden|404\s+not found)\b|^\s*(?:403|404)\s*$/i.test(text)) issues.push('AI or lookup error');
-    return issues;
   }
 
   function evidenceIssues(data) {
@@ -144,6 +141,7 @@ const Audit = (() => {
       if (mx?.status === 'nxdomain') return exclude('mx', 'Email domain does not exist');
 
       if (roles.has(email.split('@')[0].split('+')[0])) row.reasons.push('Role-based mailbox');
+      if (/^(?:catch[\s_-]*all|accept[\s_-]*all|true|yes|1)$/i.test(raw.verification)) row.reasons.push('Reported catch-all domain');
       const namePattern = /^\p{L}[\p{L}\p{M}]*(?:[\s.'’\-]+\p{L}[\p{L}\p{M}]*)*\.?$/u;
       if (!namePattern.test(raw.first) || /^(unknown|none|null|first name|test)$/i.test(raw.first)) row.reasons.push('First name needs verification');
       if (!companyValid) row.reasons.push('Company name needs verification');
@@ -259,4 +257,13 @@ const Audit = (() => {
   return { fields, platformHeaders, baseKeys, detect, keyOf, domain, suppression, run, buildExport, checkedCSV, cleanFirst, cleanCompany, copyIssues, neutralOpener };
 })();
 
-if (typeof module === 'object' && module.exports) module.exports = Audit;
+export default Audit;
+export const { fields, platformHeaders, baseKeys, detect, keyOf, domain, suppression, run, buildExport, checkedCSV, cleanFirst, cleanCompany, neutralOpener } = Audit;
+
+export function estimateClay(rows, perRow, creditPrice, auditCost) {
+  const valid = (value) => Number.isFinite(value) && value >= 0;
+  const credits = valid(rows) && valid(perRow) && valid(rows * perRow) ? rows * perRow : null;
+  const value = credits !== null && valid(creditPrice) && valid(credits * creditPrice) ? credits * creditPrice : null;
+  const roi = value !== null && valid(auditCost) && auditCost > 0 ? ((value - auditCost) / auditCost) * 100 : null;
+  return { rows, perRow, credits, value, roi: Number.isFinite(roi) ? roi : null };
+}

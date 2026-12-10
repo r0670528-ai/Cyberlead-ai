@@ -1,0 +1,81 @@
+  #ember-sentinel-pro {
+    --amber:#f59e0b;--orange:#ea580c;--graphite:#1c1917;--edge:#4b3a2d;--light:#f9f2e9;--muted:#d0beb0;
+    --pass:#abe4b8;--review:#ffd28c;--excluded:#efaaa5;
+    font:14px/1.5 system-ui,sans-serif;color:var(--light);background:#171411;border:1px solid var(--edge);border-radius:15px;overflow:hidden
+  }
+  #ember-sentinel-pro * {box-sizing:border-box}
+  #ember-sentinel-pro [hidden] {display:none!important}
+  #ember-sentinel-pro :is(h2,h3,p) {margin:0;color:inherit}
+  #ember-sentinel-pro a {color:inherit;text-decoration:none}
+  #ember-sentinel-pro button {font:inherit;color:inherit}
+  #ember-sentinel-pro .shell {width:min(100% - 38px,959px);margin-inline:auto}
+  #ember-sentinel-pro .header {border-bottom:1px solid #433328;background:#1b1714}
+  #ember-sentinel-pro .header .shell {min-height:59px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  #ember-sentinel-pro .brand {display:inline-flex;align-items:center;gap:10px;font-size:17px;font-weight:750;letter-spacing:-.055em;white-space:nowrap}
+  #ember-sentinel-pro .mark {position:relative;width:19px;height:19px;border:2px solid var(--amber);border-right:0;border-radius:6px 0 0 6px}
+  #ember-sentinel-pro .mark::after {content:"";position:absolute;top:6px;left:4px;width:13px;height:2px;border-radius:2px;background:var(--amber)}
+  #ember-sentinel-pro .header a {font-size:13px;color:#edd1b7}
+  #ember-sentinel-pro .hero {display:grid;grid-template-columns:minmax(0,.77fr) minmax(0,1.23fr);align-items:center;gap:clamp(15px,3vw,37px);padding-block:27px}
+  #ember-sentinel-pro .hero h2 {font:470 clamp(39px,6.1vw,71px)/.97 Georgia,serif;letter-spacing:-.067em}
+  #ember-sentinel-pro .hero h2 em {display:block;color:#f8ba70;font-weight:inherit}
+  #ember-sentinel-pro .hero .intro {margin:16px 0 0;max-width:35ch;color:var(--muted);font-size:15px}
+  #ember-sentinel-pro .hero-cta {display:inline-flex;align-items:center;gap:9px;margin-top:17px;min-height:44px;padding:7px 13px;border:1px solid #ffc16c;border-radius:7px;background:#ffc16c;color:#28180d;font-weight:710;font-size:13px}
+  #ember-sentinel-pro :is(a,button):focus-visible {outline:2px solid #ffc572;outline-offset:3px}
+  #ember-sentinel-pro .compatibility {margin-top:14px;color:var(--muted);font-size:12px}
+  #ember-sentinel-pro .model {min-width:0;border:1px solid #624432;border-radius:13px;background:#201813;overflow:hidden;box-shadow:0 24px 50px #0d090570}
+  #ember-sentinel-pro .model-heading {display:flex;justify-content:space-between;align-items:center;gap:7px;padding:8px 12px;border-bottom:1px solid #583b29;background:#281c16}
+  #ember-sentinel-pro .model-heading h3 {font-size:13px;font-weight:710}
+  #ember-sentinel-pro .model-heading p {color:#e8c6a5;font:10px/1.3 ui-monospace,monospace}
+  #ember-sentinel-pro .stage {position:relative;isolation:isolate;height:clamp(285px,44vw,390px);overflow:hidden;background:
+    radial-gradient(ellipse at 50% 60%,#573720 0%,#261b14 46%,#161210 79%)}
+  #ember-sentinel-pro .stage::before {content:"";position:absolute;inset:0;z-index:-1;opacity:.55;background:
+    radial-gradient(#c3834432 1px,transparent 1px) 0 0/17px 17px;mask-image:radial-gradient(ellipse at center,#000,transparent 81%)}
+  #ember-sentinel-pro canvas {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:pan-y}
+  #ember-sentinel-pro .fallback {position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+  #ember-sentinel-pro .fallback-helmet {position:relative;width:144px;height:100px;border:1px solid #9f7351;border-radius:31% 31% 27% 27%;background:linear-gradient(145deg,#624e43,#23201e 52%,#32271e);box-shadow:0 0 24px #f59e0b47,0 15px 21px #130b08;transform:translateY(-12px)}
+  #ember-sentinel-pro .fallback-helmet::before {content:"";position:absolute;inset:15px 11px;border:1px solid #9e6439;border-radius:26% 26% 24% 24%;background:radial-gradient(circle at 35% 47%,#fff0b0 2%,#f9a621 3%,transparent 11%),radial-gradient(circle at 65% 47%,#fff0b0 2%,#f9a621 3%,transparent 11%),linear-gradient(140deg,#2e231d,#100d0b 69%)}
+  #ember-sentinel-pro .fallback-helmet::after {content:"";position:absolute;left:calc(50% - 33px);top:calc(100% + 8px);width:66px;height:34px;border:1px solid #ad7a4e;border-radius:12px;background:radial-gradient(circle,#f59e0b80 5%,#352620 25%,#382a21 45%,#201b17)}
+  #ember-sentinel-pro .data-card {position:absolute;z-index:2;width:127px;padding:8px 7px;border:1px solid #c9835278;border-radius:7px;
+    background:linear-gradient(150deg,#34251fef,#241813dc);box-shadow:0 8px 19px #0c080750;pointer-events:none}
+  #ember-sentinel-pro .data-card h4 {margin:0 0 5px;color:#fce0c1;font-size:11px;font-weight:710}
+  #ember-sentinel-pro .data-card .check {display:flex;justify-content:space-between;align-items:center;gap:4px;font-size:10px;color:var(--muted)}
+  #ember-sentinel-pro .data-card .check b {color:var(--pass)}
+  #ember-sentinel-pro .data-card .meter {position:relative;height:2px;margin:6px 0 4px;overflow:hidden;border-radius:3px;background:#5a4230}
+  #ember-sentinel-pro .data-card .meter::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#d57528,#ffc16c);transform:scaleX(.93);transform-origin:left}
+  #ember-sentinel-pro .stage.playing .meter::after {animation:ember-pro-progress 5.6s ease-in-out infinite}
+  #ember-sentinel-pro .card-dns {top:10%;left:10px}
+  #ember-sentinel-pro .card-csv {right:10px;bottom:10%}
+  #ember-sentinel-pro .data-card::after {content:"";position:absolute;top:51%;width:25px;height:1px;background:linear-gradient(90deg,#e99c54a3,transparent)}
+  #ember-sentinel-pro .card-dns::after {left:100%;transform:rotate(17deg);transform-origin:left}
+  #ember-sentinel-pro .card-csv::after {right:100%;transform:rotate(-18deg);transform-origin:right;background:linear-gradient(90deg,transparent,#e99c54a3)}
+  #ember-sentinel-pro .controls {display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:9px 11px;border-top:1px solid #583b29;background:#281c16}
+  #ember-sentinel-pro .control {min-height:40px;padding:6px 8px;border:1px solid #71513b;border-radius:6px;background:#37251b;font-size:11px;font-weight:650}
+  #ember-sentinel-pro .control[data-motion] {border-color:#a4754c;color:#ffe0b6}
+  #ember-sentinel-pro .control:disabled {opacity:.58}
+  #ember-sentinel-pro .motion-status {min-width:0;flex:1 1 auto;color:var(--muted);font-size:11px;text-align:right}
+  #ember-sentinel-pro .audit {
+    display:grid;grid-template-columns:1.3fr repeat(3,minmax(0,1fr));gap:8px;align-items:center;margin-bottom:19px;padding:12px;
+    border:1px solid var(--edge);border-radius:9px;background:#211914
+  }
+  #ember-sentinel-pro .audit h3 {font-size:13px}
+  #ember-sentinel-pro .audit p {color:var(--muted);font-size:11px}
+  #ember-sentinel-pro .metric {display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;min-width:0;padding:6px;border-left:1px solid var(--edge);font-size:11px;color:var(--tone)}
+  #ember-sentinel-pro .metric b {font-size:20px;line-height:1}
+  @keyframes ember-pro-progress {0%,100%{transform:scaleX(.89)} 22%{transform:scaleX(.42)} 62%{transform:scaleX(.99)}}
+  @media(max-width:695px) {
+    #ember-sentinel-pro .hero {grid-template-columns:1fr;gap:18px}
+    #ember-sentinel-pro .hero h2 {font-size:clamp(37px,9vw,55px)}
+    #ember-sentinel-pro .stage {height:clamp(285px,66vw,340px)}
+  }
+  @media(max-width:460px) {
+    #ember-sentinel-pro .shell {width:calc(100% - 24px)}
+    #ember-sentinel-pro .data-card {width:98px;padding:6px 5px}
+    #ember-sentinel-pro .card-dns {left:6px;top:6px}
+    #ember-sentinel-pro .card-csv {right:6px;bottom:6px}
+    #ember-sentinel-pro .data-card::after {display:none}
+    #ember-sentinel-pro .audit {grid-template-columns:repeat(3,minmax(0,1fr));padding:8px;gap:5px}
+    #ember-sentinel-pro .audit > div:first-child {grid-column:1/-1}
+    #ember-sentinel-pro .motion-status {width:100%;text-align:left}
+  }
+  @media(pointer:coarse) {#ember-sentinel-pro .control {min-height:44px}}
+  @media(prefers-reduced-motion:reduce) {#ember-sentinel-pro .stage .meter::after {animation:none}}
