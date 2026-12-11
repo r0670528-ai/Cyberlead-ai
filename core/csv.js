@@ -85,4 +85,4 @@ const OfflineCSV = (() => {
   return { parse, unparse, WORKERS_SUPPORTED: false };
 })();
 
-if (typeof module === 'object' && module.exports) module.exports = OfflineCSV;
+export default OfflineCSV;

@@ -46,13 +46,11 @@ const drop = byId('drop');
 const fileInput = byId('file');
 const suppressionInput = byId('suppression-file');
 const filters = byId('filter');
-const order = byId('order');
 const plannerInputs = ['mailboxes', 'daily-limit', 'steps'].map(byId);
 const exports = [...document.querySelectorAll('[data-export]')];
 let importJob = 0;
 let stopJob = 0;
 let dragDepth = 0;
-let orderType;
 
 function status(id, message, error = false) {
   const element = byId(id);
@@ -205,7 +203,7 @@ function rerun() {
 }
 
 function currentSuppression() {
-  return Audit.suppression([...state.pastedStop, ...state.importedStop, ...(state.scenarioStop ?? [])]);
+  return Audit.suppression([...state.pastedStop, ...state.importedStop, ...(state.scenarioStop ?? []), ...AgencySettings.blocklist]);
 }
 
 function statusLabel(label) {
@@ -213,13 +211,13 @@ function statusLabel(label) {
 }
 
 function renderEstimate() {
-  const credits = byId('credits');
-  const value = credits.valueAsNumber;
-  const excluded = state.counts?.Excluded ?? 0;
-  const total = excluded * value;
-  byId('estimate').textContent = !credits.validity.valid || !Number.isFinite(total)
-    ? 'Enter a non-negative credit cost per row to see the estimate.'
-    : 'Estimated enrichment avoidance: ' + format(excluded) + ' excluded rows × ' + format(value) + ' credits/row = ' + format(total) + ' credits (estimate based on your enrichment setup, not guaranteed savings).';
+  const estimate = estimateClay(state.counts?.Excluded ?? 0, byId('credits').valueAsNumber,
+    byId('roi-credit').valueAsNumber, byId('roi-cost').valueAsNumber);
+  byId('estimate').textContent = estimate.credits === null ? 'Enter a non-negative credit count per row.' :
+    format(estimate.rows) + ' excluded rows × ' + format(estimate.perRow) + ' credits/row = ' + format(estimate.credits) + ' estimated credits avoided.';
+  byId('roi-result').textContent = estimate.value === null ? 'Add a credit value and audit cost to model ROI.' :
+    '$' + estimate.value.toFixed(2) + ' estimated credit value · ' + (estimate.roi === null ? 'ROI requires a positive audit cost.' :
+    (estimate.roi >= 0 ? '+' : '') + estimate.roi.toFixed(1) + '% modeled ROI.') + ' Based on your enrichment setup.';
 }
 
 function renderPreview() {
@@ -454,7 +452,7 @@ byId('claygent-toggle').addEventListener('click', (event) => {
 byId('copy-claygent').addEventListener('click', () => copyText(byId('claygent-output').value, 'claygent-status', 'claygent-output'));
 byId('copy-summary').addEventListener('click', () => {
   const metrics = [...byId('metrics').children].map((metric) => [...metric.children].map((item) => item.textContent).join(': '));
-  copyText(['CyberLead AI Audit Summary', ...metrics, byId('estimate').textContent].join('\n'), 'summary-status', 'summary-copy');
+  copyText(['CyberLead AI Audit Summary', ...metrics, byId('estimate').textContent, byId('roi-result').textContent].join('\n'), 'summary-status', 'summary-copy');
 });
 for (const input of plannerInputs) input.addEventListener('input', renderPlanner);
 
@@ -465,7 +463,6 @@ fileInput.addEventListener('change', () => {
   fileInput.value = '';
 });
 byId('sample').addEventListener('click', () => loadSample(false));
-byId('hero-sample').addEventListener('click', () => openDemo());
 for (const id of [...RULE_CHECKBOXES, 'contact-cap']) byId(id).addEventListener('change', rerun);
 byId('company-only').addEventListener('change', () => {
   updateExportButtons();
@@ -473,7 +470,6 @@ byId('company-only').addEventListener('change', () => {
 });
 byId('credits').addEventListener('input', () => {
   renderEstimate();
-  if (!byId('interactive-demo').hidden) renderDemo();
 });
 filters.addEventListener('change', () => { state.page = 0; renderPreview(); });
 byId('previous').addEventListener('click', () => { state.page--; renderPreview(); });
@@ -520,40 +516,4 @@ drop.addEventListener('drop', (event) => {
   const files = event.dataTransfer.files;
   if (files.length === 1) parseLeadCSV(files[0], files[0].name);
   else if (files.length > 1) status('status', 'Drop one lead CSV at a time.', true);
-});
-
-const orderForm = byId('order-form');
-const orderLabels = { starter: 'Starter · $0 Free', pro: 'Pro Unlimited · $19/mo', leads: 'Done-For-You Verified Leads · $99', launch: 'Outbound Launch Setup · $249 One-Time' };
-function orderPlanText() {
-  const plan = campaignPlan();
-  const settings = plan.days === undefined ? ' — planner settings incomplete'
-    : ' · ' + format(plan.mailboxes) + ' mailboxes · ' + format(plan.dailyLimit) + ' emails/mailbox/day · ' + plan.steps + ' total steps · ' + format(plan.days) + ' business days';
-  return format(plan.ready) + ' ' + statusLabel('Ready') + settings;
-}
-function requestText() {
-  const form = new FormData(orderForm);
-  const label = orderLabels[orderType];
-  const notes = form.get('notes').trim();
-  return 'Request: ' + label + '\nName: ' + form.get('name').trim() +
-    '\nWork Email: ' + form.get('email').trim() + '\nTarget ICP / Notes: ' + notes +
-    '\nCampaign Planner: ' + orderPlanText();
-}
-for (const button of document.querySelectorAll('[data-order]')) {
-  button.addEventListener('click', () => {
-    orderType = button.dataset.order;
-    byId('order-title').textContent = orderLabels[orderType];
-    byId('order-plan').textContent = orderPlanText();
-    byId('order-copy').hidden = true;
-    status('order-status', '');
-    order.showModal();
-  });
-}
-byId('close-order').addEventListener('click', () => order.close());
-orderForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  window.location.href = 'mailto:info@cyberleadai.com?subject=' + encodeURIComponent('CyberLead AI — ' + orderLabels[orderType]) + '&body=' + encodeURIComponent(requestText());
-  status('order-status', 'Email draft requested. You can also copy the request.');
-});
-byId('copy-order').addEventListener('click', async () => {
-  await copyText('To: info@cyberleadai.com\n\n' + requestText(), 'order-status', 'order-copy');
 });

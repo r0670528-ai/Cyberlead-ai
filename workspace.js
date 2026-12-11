@@ -11,7 +11,6 @@ const DEMO_ROWS = [
 ];
 const DEMO_STOP = ['mei@harbor.example'];
 const fixes = [];
-let demoFixed = false;
 let guidedIndex = 0;
 let pendingMapping = null;
 let profileId = '';
@@ -30,7 +29,7 @@ function campaignRows() {
 }
 
 function exportsPaused() {
-  return Boolean(state.loadingStop || state.stopError || mxJob);
+  return Boolean(AgencySettings.loadError || state.loadingStop || state.stopError || mxJob);
 }
 
 function resetWorkspaceImport() {
@@ -55,51 +54,7 @@ function renderWorkspaceState() {
       (row.status === 'Manual Review' && row.mx?.status === 'error')));
   byId('cancel-mx').hidden = !mxJob;
   renderGuided();
-}
-
-function openDemo() {
-  byId('interactive-demo').hidden = false;
-  renderDemo();
-  byId('interactive-demo').scrollIntoView({ block: 'start' });
-  byId('demo-title').focus({ preventScroll: true });
-}
-
-function renderDemo() {
-  const input = DEMO_ROWS.map((row) => [...row]);
-  if (demoFixed) input[0][6] = Audit.neutralOpener;
-  const rows = Audit.run(input, Audit.detect(DEMO_HEADERS), { normalize: true }, Audit.suppression(DEMO_STOP));
-  byId('demo-rows').replaceChildren(...rows.map((row) => {
-    const item = document.createElement('article');
-    const label = document.createElement('strong');
-    label.textContent = row.data.company;
-    const badge = document.createElement('span');
-    badge.className = 'status-badge ' + row.status.toLowerCase().replace(' ', '-');
-    badge.textContent = statusLabel(row.status);
-    const detail = document.createElement('p');
-    detail.textContent = row.status === 'Excluded' ? 'This contact is on the suppression list.'
-      : row.data.opener + (row.reasons.length ? ' — ' + row.reasons.join(', ') : '');
-    item.append(label, badge, detail);
-    if (row.index === 0 && !demoFixed) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'button secondary';
-      button.textContent = 'Replace with a neutral opener';
-      button.addEventListener('click', () => {
-        demoFixed = true;
-        renderDemo();
-        byId('demo-reset').focus({ preventScroll: true });
-      });
-      item.append(button);
-    }
-    return item;
-  }));
-  const excluded = rows.filter((row) => row.status === 'Excluded').length;
-  const held = rows.filter((row) => row.status !== 'Ready').length;
-  const value = byId('credits').valueAsNumber;
-  const credits = value >= 0 && Number.isFinite(value) ? value : 3;
-  byId('demo-estimate').textContent = format(held) + (held === 1 ? ' row' : ' rows') + ' held back × ' + format(credits) + ' estimated credits per row = ' +
-    format(held * credits) + ' credits deferred, including ' + format(excluded * credits) +
-    ' for excluded rows. Manual Review rows may use credits after a fix.';
+  globalThis.refreshV25?.();
 }
 
 function canEditField(key) {
@@ -334,7 +289,9 @@ async function compareFile(file) {
     const input = { headers, mapping: { ...auto }, edited: new Set() };
     applySavedMapping(input);
     if (input.mapping.email < 0) throw new Error('The comparison CSV needs a recognized or saved Email column mapping.');
-    const diff = LaunchQA.compare(baseline, records, input.mapping);
+    const current = currentSuppression();
+    const merged = { ...baseline, emails: [...baseline.emails, ...current.emails], domains: [...baseline.domains, ...current.domains] };
+    const diff = LaunchQA.compare(merged, records, input.mapping);
     const issues = diff.filter((row) => row.issues.length);
     const summary = document.createElement('p');
     summary.textContent = format(issues.length) + ' rows with discrepancies · ' +
@@ -371,6 +328,7 @@ function refreshPlatform() {
   updateExportButtons();
   renderPlanner();
   renderWorkspaceState();
+  globalThis.refreshV25?.();
 }
 
 function launchPack() {
@@ -445,26 +403,21 @@ async function checkSendingDomain() {
   const field = byId('dns-domain');
   button.disabled = field.disabled = true;
   status('dns-status', 'Checking records for ' + host + '…');
-  const lookups = await Promise.allSettled([LaunchQA.dns(host, 'MX'), LaunchQA.dns(host, 'TXT'), LaunchQA.dns('_dmarc.' + host, 'TXT')]);
-  const descriptions = lookups.map((lookup, index) => {
-    if (lookup.status === 'rejected') return 'Lookup failed · Try again when DNS is reachable.';
-    if (index === 0) {
-      const mx = LaunchQA.mxResult(lookup.value);
-      if (mx.status === 'found') return 'Found · ' + mx.provider + ' · ' + mx.hosts.join(', ');
-      return mx.status === 'null' ? 'Null MX · This domain does not accept incoming email.' : 'Missing · No explicit MX record found.';
-    }
-    const records = LaunchQA.txtRecords(lookup.value, index === 1 ? 'spf1' : 'DMARC1');
-    if (!records.length) return index === 1 ? 'Missing · No SPF record found.' : 'Missing · No direct DMARC record found; a parent policy may apply.';
-    if (records.length > 1) return 'Review · Multiple records found.';
-    if (index === 1) {
-      const all = records[0].match(/(?:^|\s)([-~+?]?)all(?:\s|$)/i)?.[1];
-      return all === '-' ? 'Found · -all specifies hard fail.' : all === '~' ? 'Found · ~all specifies soft fail.' :
-        'Review · No -all or ~all mechanism found in this record.';
-    }
-    const policy = records[0].match(/(?:^|;)\s*p\s*=\s*([a-z]+)\s*(?:;|$)/i)?.[1].toLowerCase();
-    return ['quarantine', 'reject'].includes(policy) ? 'Found · p=' + policy + ' requests enforcement.' :
-      policy === 'none' ? 'Found · p=none requests monitoring.' : 'Review · No recognized DMARC policy found.';
-  });
+  const report = await Audit.auditDomain(host);
+  globalThis.lastSendingAudit = { host, ...report };
+  const { mx, spf, dmarc } = report;
+  const unavailable = 'Unknown · DNS lookup failed.';
+  const descriptions = [
+    mx.status === 'ok' ? 'Found · ' + mx.providers.join(', ') + ' · ' + mx.hosts.map(({ exchange }) => exchange).join(', ') :
+      mx.status === 'unknown' ? unavailable : mx.nullMx ? 'Null MX · Domain does not accept email.' : 'Missing · No explicit MX record.',
+    spf.status === 'unknown' ? unavailable : spf.status === 'missing' ? 'Missing · No SPF record.' :
+      spf.multiple ? 'Review · Multiple SPF records.' : spf.qualifier === '-' ? 'Found · -all specifies hard fail.' :
+      spf.qualifier === '~' ? 'Found · ~all specifies soft fail.' : 'Review · No -all or ~all mechanism.',
+    dmarc.status === 'unknown' ? unavailable : dmarc.status === 'missing' ? 'Missing · No direct DMARC record. A parent policy may apply.' :
+      dmarc.multiple ? 'Review · Multiple DMARC records.' : !dmarc.policy ? 'Review · No recognized DMARC policy.' :
+        'Found · p=' + dmarc.policy + (dmarc.policy === 'none' ? ' requests monitoring.' : ' requests enforcement.'),
+  ];
+
   ['MX', 'SPF', 'DMARC'].forEach((name, index) => {
     const term = document.createElement('dt');
     term.textContent = name;
@@ -474,6 +427,7 @@ async function checkSendingDomain() {
   });
   status('dns-status', 'DNS results for ' + host + '. Record presence alone does not establish delivery readiness.');
   button.disabled = field.disabled = false;
+  globalThis.refreshV25?.();
 }
 
 function invalidateDryRun() {
@@ -542,8 +496,6 @@ async function runDry() {
   renderDryRun();
 }
 
-byId('demo-reset').addEventListener('click', () => { demoFixed = false; renderDemo(); });
-byId('demo-load').addEventListener('click', () => loadSample(true));
 byId('guided-next').addEventListener('click', () => { guidedIndex++; renderGuided(); });
 byId('guided-undo').addEventListener('click', () => { fixes.pop()?.(); rerun(); });
 for (const radio of document.querySelectorAll('[name="workspace-mode"]')) {

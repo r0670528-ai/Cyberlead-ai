@@ -12,3 +12,14 @@
   to = "/.netlify/functions/slack"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/auditor"
+  to = "/auditor/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/api/clay-webhook"
+  to = "/.netlify/functions/clay-webhook"
+  status = 200
+  force = true
