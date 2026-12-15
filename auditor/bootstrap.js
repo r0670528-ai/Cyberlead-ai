@@ -22,7 +22,7 @@ Object.assign(globalThis, {
   },
 });
 
-for (const source of ['/qa.js', '/app.js', '/workspace.js', '/auditor/v25.js']) {
+for (const source of ['/qa.js', '/app.js', '/workspace.js', '/auditor/v25.js', '/auditor/shell.js']) {
   await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = source;

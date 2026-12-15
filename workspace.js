@@ -3,6 +3,7 @@
 const PROFILE_KEY = 'cyberlead:profiles:v2';
 const BASELINE_KEY = 'cyberlead:baseline:v2:';
 const PRIVATE_FILTER_KEY = 'cyberlead:blocklist:v2:';
+const DEFAULT_RULES_KEY = 'cyberlead:rules:v3';
 const DEMO_HEADERS = [...SAMPLE_HEADERS, 'Opener', 'Source URL', 'Job Title', 'Contact ID'];
 const DEMO_ROWS = [
   ['ava@apex.example', 'AVA', 'Chen', 'Apex Studio LLC', 'apex.example', '', 'Congrats on opening your London office.', '', 'Founder', 'demo-1'],
@@ -40,6 +41,9 @@ function resetWorkspaceImport() {
   excludedByUser.clear();
   fixes.length = 0;
   guidedIndex = 0;
+  byId('guided-fix').onclick = null;
+  byId('guided-message').textContent = '';
+  byId('dry-output').replaceChildren();
   byId('provider-filter').value = '';
   status('mx-status', '');
 }
@@ -55,6 +59,13 @@ function renderWorkspaceState() {
   byId('cancel-mx').hidden = !mxJob;
   renderGuided();
   globalThis.refreshV25?.();
+  globalThis.refreshShell?.();
+}
+
+function setPanelDefaults() {
+  const guided = document.body.dataset.mode === 'guided';
+  byId('mapping-fold').open = guided || !(state.input?.mapping.email >= 0);
+  byId('summary-fold').open = guided;
 }
 
 function canEditField(key) {
@@ -224,8 +235,43 @@ function refreshProfiles() {
   select.value = profileId;
 }
 
+function defaultProfile() {
+  const { options, cap } = parseStored(DEFAULT_RULES_KEY, {});
+  return readProfile({ version: 2, name: 'Unsaved workspace', options, cap });
+}
+
+function persistRules() {
+  const options = Object.fromEntries(RULE_CHECKBOXES.map(key => [key, byId(key).checked]));
+  const cap = Number(byId('contact-cap').value);
+  try {
+    if (profileId) {
+      const profiles = workspaceProfiles();
+      const profile = profiles.find(entry => entry.id === profileId);
+      if (!profile) throw new Error('Workspace unavailable');
+      Object.assign(profile, { options, cap });
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profiles));
+    } else {
+      localStorage.setItem(DEFAULT_RULES_KEY, JSON.stringify({ options, cap }));
+    }
+    status('preferences-status', 'Saved locally');
+  } catch { status('preferences-status', 'Rules applied for this session only.', true); }
+}
+
+function persistSuppression() {
+  const { emails, domains } = Audit.suppression([...state.pastedStop, ...state.importedStop]);
+  try {
+    // Store only validated tokens, never the source file or unrelated CSV columns.
+    localStorage.setItem(PRIVATE_FILTER_KEY + (profileId || 'default'), JSON.stringify([...emails, ...domains]));
+    const count = emails.size + domains.size;
+    status('list-save-status', format(count) + (count === 1 ? ' unique entry' : ' unique entries') + ' saved locally.');
+  } catch {
+    status('list-save-status', 'Could not save this list. It applies only until you leave this workspace.', true);
+  }
+}
+
 function selectWorkspace(id) {
-  const saved = id ? parseStored(PRIVATE_FILTER_KEY + id, []) : [];
+  const saved = parseStored(PRIVATE_FILTER_KEY + (id || 'default'), []);
+  if (!Array.isArray(saved) || saved.some(entry => typeof entry !== 'string')) throw new Error('Cannot read this workspace’s suppression list.');
   profileId = id;
   stopJob++;
   state.pastedStop = saved;
@@ -233,6 +279,8 @@ function selectWorkspace(id) {
   state.loadingStop = state.stopError = false;
   byId('suppression-text').value = saved.join('\n');
   byId('clear-suppression').hidden = true;
+  status('preferences-status', '');
+  status('list-save-status', saved.length ? format(saved.length) + (saved.length === 1 ? ' saved entry' : ' saved entries') + ' loaded.' : '');
   status('suppression-status', '');
   status('status', '');
   clearLeadImport();
@@ -328,7 +376,6 @@ function refreshPlatform() {
   updateExportButtons();
   renderPlanner();
   renderWorkspaceState();
-  globalThis.refreshV25?.();
 }
 
 function launchPack() {
@@ -498,13 +545,7 @@ async function runDry() {
 
 byId('guided-next').addEventListener('click', () => { guidedIndex++; renderGuided(); });
 byId('guided-undo').addEventListener('click', () => { fixes.pop()?.(); rerun(); });
-for (const radio of document.querySelectorAll('[name="workspace-mode"]')) {
-  radio.addEventListener('change', () => {
-    byId('guided').hidden = radio.value !== 'guided';
-    byId('agency').hidden = radio.value !== 'agency';
-    renderGuided();
-  });
-}
+for (const key of [...RULE_CHECKBOXES, 'contact-cap']) byId(key).addEventListener('change', persistRules);
 for (const button of document.querySelectorAll('[data-scenario]')) button.addEventListener('click', () => loadIncident(button.dataset.scenario));
 byId('run-again').addEventListener('click', () => fileInput.click());
 byId('platform').addEventListener('change', refreshPlatform);
@@ -521,11 +562,15 @@ byId('profiles').addEventListener('change', () => {
   const id = byId('profiles').value;
   try {
     const profile = workspaceProfiles().find((entry) => entry.id === id);
+    const settings = profile ? readProfile(profile) : defaultProfile();
     selectWorkspace(profile ? id : '');
-    applyProfile(readProfile(profile ?? { version: 2, name: 'Unsaved workspace' }));
+    applyProfile(settings);
     if (!profile) byId('profile-name').value = '';
     status('profile-status', profile ? 'Workspace loaded.' : 'Opened an unsaved workspace.');
-  } catch (error) { status('profile-status', storageError(error), true); }
+  } catch (error) {
+    byId('profiles').value = profileId;
+    status('profile-status', storageError(error), true);
+  }
 });
 byId('save-profile').addEventListener('click', () => {
   try { saveProfile(captureProfile()); status('profile-status', 'Workspace saved in this browser.'); }

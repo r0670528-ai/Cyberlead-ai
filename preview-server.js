@@ -7,9 +7,12 @@ const files = new Map([
   ['/styles.css', 'styles.css'], ['/favicon.svg', 'favicon.svg'],
   ...['app.js', 'qa.js', 'workspace.js', 'core/auditorEngine.js', 'core/csv.js', 'core/dns.js', 'core/spamShield.js',
     'assets/ember.css', 'assets/mascot.css', 'assets/mascot.js', 'assets/home.js',
-    'auditor/bootstrap.js', 'auditor/v25.js'].map((file) => ['/' + file, file]),
+    'auditor/bootstrap.js', 'auditor/v25.js', 'auditor/shell.js',
+    ...['inter', 'jetbrains-mono'].flatMap(font => ['latin', 'cyrillic'].map(lang =>
+      'assets/fonts/' + font + '-' + lang + '.woff2')),
+  ].map((file) => ['/' + file, file]),
 ]);
-const types = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml' };
+const types = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const port = Number(process.env.CYBERLEAD_PREVIEW_PORT || 4185);
 
 createServer(async (request, response) => {
@@ -40,5 +43,5 @@ createServer(async (request, response) => {
     }).end(request.method === 'HEAD' ? undefined : data);
   } catch { response.writeHead(404).end('Not found'); }
 }).listen(port, '127.0.0.1', () => {
-  console.log('CyberLead v2.5 preview: http://127.0.0.1:' + port);
+  console.log('CyberLead v3.0 preview: http://127.0.0.1:' + port);
 });

@@ -1,29 +1,11 @@
 'use strict';
 
-const workspaceViews = Object.freeze({ audit: 'audit-pane', diagnostics: 'diagnostic-pane', 'agency-tools': 'agency-pane' });
 const seedInputs = ['seed-google', 'seed-microsoft', 'seed-yandex'].map(byId);
 const warmInputs = ['warm-active', 'warm-pause', 'warm-last', 'warm-target', 'warm-bounce'].map(byId);
 const copyInput = byId('shield-copy');
 let copyReport = null;
 let agencyLogo = '';
 let sendingWebhook = false;
-
-function navigateWorkspace() {
-  const hash = location.hash.slice(1);
-  const view = Object.hasOwn(workspaceViews, hash) ? hash : 'audit';
-  for (const [key, id] of Object.entries(workspaceViews)) byId(id).hidden = key !== view;
-  for (const link of document.querySelectorAll('[data-view]')) {
-    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  }
-  window.scrollTo({ top: 0, behavior: 'instant' });
-}
-window.addEventListener('hashchange', navigateWorkspace);
-for (const link of document.querySelectorAll('[data-view]')) {
-  link.addEventListener('click', () => {
-    if (location.hash === link.hash) navigateWorkspace();
-  });
-}
 
 function resetSeeds() {
   if (seedInputs.some(({ value }) => value)) {
@@ -74,7 +56,7 @@ function updateDiagnostics() {
     return item;
   }));
 
-  const risk = !copyReport?.words ? 'Add copy to estimate risk.' : !dns ? 'Run a sender DNS check in CSV Audit.' :
+  const risk = !copyReport?.words ? 'Add copy in AI Signal & Opener Guard.' : !dns ? 'Check your sending domain above.' :
     dns.verdict !== 'ok' || copyReport.score >= 4 ? 'Elevated modeled risk. Review sender DNS and copy.' :
       'Lower modeled risk. Verify placement with a live test.';
   byId('placement-outlook').replaceChildren(...['Google Workspace', 'Microsoft 365'].flatMap((name, index) => {
@@ -128,8 +110,12 @@ function refreshAgency() {
   const count = state.rows.length;
   const score = count ? Math.round((state.counts?.Ready ?? 0) / count * 100) : null;
   byId('agency-score').textContent = (score ?? '—') + ' / 100';
+  byId('readiness-value').textContent = (score ?? 0) + '%';
+  byId('readiness').style.setProperty('--ready', (score ?? 0) + '%');
+  byId('readiness').title = format(state.counts?.Ready ?? 0) + ' Ready / ' + format(count) + ' audited rows';
   byId('report-download').disabled = byId('report-print').disabled = !count || exportsPaused();
   const ready = campaignRows().length;
+  byId('export-count').textContent = format(ready) + ' Ready for ' + PLATFORM_NAMES[byId('platform').value];
   byId('hook-count').textContent = format(ready) + ' Ready';
   byId('hook-send').disabled = sendingWebhook || !ready || exportsPaused() || state.input?.sample;
   byId('hook-json').disabled = !ready || exportsPaused();
@@ -142,7 +128,7 @@ function saveAgencyBlocklist() {
     AgencySettings.save(entries);
     agencyField.value = entries.join('\n');
     rerun();
-    refreshAgency();
+    if (!state.input) renderWorkspaceState();
     status('agency-block-status', format(entries.length) + ' entries saved across workspaces in this browser.');
   } catch (error) { status('agency-block-status', storageError(error), true); }
 }
@@ -305,8 +291,6 @@ byId('hook-form').addEventListener('submit', async (event) => {
 globalThis.refreshV25 = () => { updateDiagnostics(); refreshAgency(); };
 for (const id of ['roi-credit', 'roi-cost']) byId(id).addEventListener('input', renderEstimate);
 byId('provider-filter').addEventListener('change', globalThis.refreshV25);
-navigateWorkspace();
 hookSelectionChanged();
 renderEstimate();
 globalThis.refreshV25();
-if (new URLSearchParams(location.search).get('sample') === '1') loadSample(false);

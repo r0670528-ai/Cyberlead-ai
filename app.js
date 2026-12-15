@@ -3,7 +3,6 @@
 const byId = (id) => document.getElementById(id);
 const csvEngine = globalThis.Papa || OfflineCSV;
 const MAX_ROWS = 50000;
-const PAGE_SIZE = 10;
 const EXPORT_NAMES = { clay: 'Clay', review: 'Manual Review' };
 const PLATFORM_NAMES = { instantly: 'Instantly', smartlead: 'Smartlead', lemlist: 'Lemlist', universal: 'Universal CSV' };
 const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company'];
@@ -79,6 +78,12 @@ function clearLeadImport() {
   state.rows = [];
   state.counts = null;
   byId('results').hidden = true;
+  byId('mapping').replaceChildren();
+  byId('table-body').replaceChildren();
+  byId('claygent-output').value = '';
+  byId('summary-copy').value = '';
+  byId('claygent').hidden = true;
+  byId('claygent-toggle').setAttribute('aria-expanded', 'false');
   byId('scenario-note').textContent = '';
   renderWorkspaceState();
 }
@@ -101,6 +106,7 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
       if (!sample) applySavedMapping(state.input);
       filters.value = 'All';
       buildMapping();
+      setPanelDefaults();
       byId('results').hidden = false;
       status('status', label + ' · ' + format(records.length) + ' imported rows');
       rerun();
@@ -173,6 +179,10 @@ function rerun() {
     if (row.cleanedCompany && row.status !== 'Excluded') cleaned++;
   }
   state.counts = counts;
+  const mapped = Object.values(state.input.mapping).filter(index => index >= 0).length;
+  byId('mapping-count').textContent = format(mapped) + ' of ' + Audit.fields.length + ' fields mapped';
+  byId('segment-count').textContent = ['Ready', 'Manual Review', 'Excluded']
+    .map(label => format(counts[label] ?? 0) + ' ' + label).join(' · ');
   state.page = 0;
   const metrics = [
     ['Rows uploaded', state.rows.length], [statusLabel('Ready'), counts.Ready],
@@ -221,15 +231,16 @@ function renderEstimate() {
 }
 
 function renderPreview() {
+  const pageSize = document.body.dataset.mode === 'pro' ? 25 : 10;
   const selected = filters.value === 'All' ? state.rows : state.rows.filter((row) => row.status === filters.value);
-  const start = state.page * PAGE_SIZE;
-  const preview = selected.slice(start, start + PAGE_SIZE);
+  const start = state.page * pageSize;
+  const preview = selected.slice(start, start + pageSize);
   byId('preview-count').textContent = preview.length
     ? format(start + 1) + '–' + format(start + preview.length) + ' of ' + format(selected.length) + ' rows'
     : 'No rows match this status.';
   byId('table-wrap').hidden = !preview.length;
   byId('previous').disabled = state.page === 0;
-  byId('next').disabled = start + PAGE_SIZE >= selected.length;
+  byId('next').disabled = start + pageSize >= selected.length;
   byId('table-body').replaceChildren(...preview.map((row) => {
     const line = document.createElement('tr');
     const statusCell = document.createElement('td');
@@ -318,7 +329,8 @@ async function importSuppression(file) {
         : parsed.data.flat()).flatMap(tokensFromText);
     }
     const parsedList = Audit.suppression(state.importedStop);
-    status('suppression-status', file.name + ' · ' + format(parsedList.emails.size + parsedList.domains.size) + ' unique email and domain entries');
+    const count = parsedList.emails.size + parsedList.domains.size;
+    status('suppression-status', file.name + ' · ' + format(count) + (count === 1 ? ' unique entry' : ' unique entries'));
   } catch (error) {
     if (job === stopJob) {
       state.stopError = true;
@@ -327,7 +339,9 @@ async function importSuppression(file) {
   } finally {
     if (job === stopJob) {
       state.loadingStop = false;
-      rerun();
+      if (!state.stopError) persistSuppression();
+      if (state.input) rerun();
+      else renderWorkspaceState();
     }
   }
 }
@@ -394,6 +408,21 @@ function campaignPlan() {
 
 function renderPlanner() {
   const plan = campaignPlan();
+  const week = byId('launch-week');
+  week.hidden = !plan.days;
+  week.replaceChildren();
+  if (plan.days) {
+    // Distribute whole sends over the existing plan without exceeding daily capacity.
+    for (let day = 0; day < 7; day++) {
+      const sends = day < plan.days
+        ? Math.floor(plan.messages / plan.days) + Number(day < plan.messages % plan.days) : 0;
+      const cell = document.createElement('li');
+      const value = document.createElement('b');
+      value.textContent = format(sends);
+      cell.append('Day ' + (day + 1), value);
+      week.append(cell);
+    }
+  }
   byId('planner-ready').textContent = format(plan.ready) + ' ' + statusLabel('Ready') + ' · ' + PLATFORM_NAMES[byId('platform').value] + ' export';
   byId('planner-warning').hidden = !(plan.dailyLimit > 30);
   byId('planner-result').textContent = plan.days === undefined
@@ -457,9 +486,17 @@ byId('copy-summary').addEventListener('click', () => {
 for (const input of plannerInputs) input.addEventListener('input', renderPlanner);
 
 byId('choose').addEventListener('click', () => fileInput.click());
+byId('clear-csv').addEventListener('click', () => {
+  clearLeadImport();
+  status('status', '');
+  byId('choose').focus();
+});
 fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;
-  if (file) parseLeadCSV(file, file.name);
+  if (file) {
+    if (location.hash && location.hash !== '#audit') location.hash = 'audit';
+    parseLeadCSV(file, file.name);
+  }
   fileInput.value = '';
 });
 byId('sample').addEventListener('click', () => loadSample(false));
@@ -476,6 +513,7 @@ byId('previous').addEventListener('click', () => { state.page--; renderPreview()
 byId('next').addEventListener('click', () => { state.page++; renderPreview(); });
 byId('suppression-text').addEventListener('input', (event) => {
   state.pastedStop = tokensFromText(event.target.value);
+  persistSuppression();
   rerun();
 });
 suppressionInput.addEventListener('change', () => {
@@ -488,9 +526,11 @@ byId('clear-suppression').addEventListener('click', () => {
   state.loadingStop = false;
   state.stopError = false;
   state.importedStop = [];
+  persistSuppression();
   byId('clear-suppression').hidden = true;
   status('suppression-status', '');
-  rerun();
+  if (state.input) rerun();
+  else renderWorkspaceState();
 });
 for (const button of exports) button.addEventListener('click', () => downloadSegment(button.dataset.export));
 
