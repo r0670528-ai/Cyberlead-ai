@@ -93,19 +93,6 @@
     });
   }
 
-  function showOpener() {
-    const issues = state.rows.filter(row => row.status === 'Manual Review' && row.evidence?.length);
-    const first = issues[0];
-    const button = byId('neutral-fix');
-    byId('opener-count').textContent = format(issues.length) + ' flagged';
-    byId('opener-message').textContent = state.input?.mapping.opener < 0
-      ? 'Map an opener column to check personalized copy.'
-      : first ? 'CSV row ' + (first.index + 2) + ' · ' + first.evidence.join(', ') + ' — ' + first.data.opener
-        : 'No opener issues detected on the mapped, non-excluded rows.';
-    button.hidden = !first || !canEditField('opener');
-    button.onclick = button.hidden ? null : () => repairRow(first, 'opener');
-    byId('undo-fix').disabled = !fixes.length;
-  }
   byId('undo-fix').addEventListener('click', () => { fixes.pop()?.(); rerun(); });
 
   globalThis.refreshShell = () => {
@@ -117,7 +104,6 @@
     byId('row-total').textContent = loaded ? format(state.rows.length) + ' rows · ' +
       format(state.counts?.Ready ?? 0) + ' Ready' : 'No CSV loaded';
     byId('active-client').textContent = byId('profiles').selectedOptions[0]?.textContent || 'Unsaved workspace';
-    showOpener();
   };
 
   navigate(false);
@@ -136,5 +122,5 @@
     status('storage-warning', 'Could not restore saved rules. Review Settings & Suppression before exporting.', true);
   }
   refreshShell();
-  if (new URLSearchParams(location.search).get('sample') === '1') loadSample(false);
+
 })();

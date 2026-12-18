@@ -3,8 +3,8 @@
 const byId = (id) => document.getElementById(id);
 const csvEngine = globalThis.Papa || OfflineCSV;
 const MAX_ROWS = 50000;
-const EXPORT_NAMES = { clay: 'Clay', review: 'Manual Review' };
-const PLATFORM_NAMES = { instantly: 'Instantly', smartlead: 'Smartlead', lemlist: 'Lemlist', universal: 'Universal CSV' };
+const EXPORT_NAMES = { quarantine: 'Catch-All Quarantine', clay: 'Clay', review: 'Manual Review' };
+const PLATFORM_NAMES = Router.platforms;
 const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company'];
 const SAMPLE_HEADERS = ['Person Email', 'Person First Name', 'Person Last Name', 'Company Name', 'Company Website', 'Person LinkedIn URL'];
 const SAMPLE = [
@@ -101,15 +101,19 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
     try {
       const { headers, records } = leadTable(parsed);
       const auto = Audit.detect(headers);
-      state.input = { headers, records, auto, mapping: { ...auto }, edited: new Set(), label, sample,
+      const schema = Audit.detectSchema(headers);
+      state.input = { headers, records, schema, auto, mapping: { ...auto }, edited: new Set(), label, sample,
         contactPrefix: !sample && makeWorkspaceId() };
+      if (!sample) startAuditFingerprint(state.input);
       if (!sample) applySavedMapping(state.input);
       filters.value = 'All';
       buildMapping();
       setPanelDefaults();
+      byId('sim-raw').value = sample ? '3' : '50';
       byId('results').hidden = false;
       status('status', label + ' · ' + format(records.length) + ' imported rows');
       rerun();
+      if (!byId('audit').hidden) window.scrollTo({top:0, behavior:'instant'});
     } catch (error) {
       fail(error);
     }
@@ -188,7 +192,7 @@ function rerun() {
     ['Rows uploaded', state.rows.length], [statusLabel('Ready'), counts.Ready],
     ['Manual Review', counts['Manual Review']], ['Excluded rows', counts.Excluded],
     ['Duplicates removed', counts.duplicate], ['Blocked by Suppression List', counts.suppression],
-    ['Invalid or missing email', counts.syntax], ['Free email providers', counts.free],
+    ['Invalid or missing email', (counts.syntax ?? 0) + (counts.invalid ?? 0)], ['Free email providers', counts.free],
     ['Deliverability Typo Guard', counts.guard],
     ['Company names cleaned', cleaned],
   ];
@@ -249,6 +253,9 @@ function renderPreview() {
     badge.textContent = statusLabel(row.status);
     statusCell.append(badge);
     line.append(statusCell);
+    const riskCell = document.createElement('td');
+    riskCell.textContent = row.catchAll ? 'Catch-all ' + row.catchScore + '/100' : row.role ? 'Role' : row.hardFailure ? 'Invalid' : '—';
+    line.append(riskCell);
     for (const value of Audit.baseKeys.map((key) => row.data[key])) {
       const cell = document.createElement('td');
       cell.textContent = value || '—';
@@ -257,7 +264,7 @@ function renderPreview() {
     }
     const evidence = document.createElement('td');
     const opener = document.createElement('span');
-    opener.textContent = row.data.opener || '—';
+    opener.textContent = row.naturalness == null ? row.data.opener || '—' : row.naturalness + '% · ' + row.data.opener;
     opener.title = row.data.opener;
     evidence.append(opener);
     if (row.data.source && /^https?:\/\//i.test(row.data.source) && Audit.domain(row.data.source)) {
@@ -292,8 +299,9 @@ function updateExportButtons() {
   for (const button of exports) {
     const kind = button.dataset.export;
     const available = kind === 'review' ? state.counts?.['Manual Review']
+      : kind === 'quarantine' ? state.rows.some(row => row.status === 'Manual Review' && row.quarantine)
       : kind === 'instantly' ? campaignRows().length : state.counts?.Ready || companies;
-    button.disabled = exportsPaused() || !available;
+    button.disabled = exportsPaused() || (kind === 'instantly' && campaignHeld()) || !available;
   }
   renderClaygent();
 }
@@ -351,7 +359,12 @@ function loadSample(scroll) {
     byId('audit').scrollIntoView({ block: 'start' });
     byId('sample').focus({ preventScroll: true });
   }
-  const csv = csvEngine.unparse([SAMPLE_HEADERS, ...SAMPLE], { quotes: true, newline: '\r\n' });
+  const headers = [...SAMPLE_HEADERS, 'Email Status', 'MX Host', 'Job Title', 'Domain Status', 'Opener', 'Source URL'];
+  const sample = SAMPLE.map((row, i) => [...row, [5,6].includes(i) ? 'Catch-all' : 'Verified',
+    ['aspmx.l.google.com','example.mail.protection.outlook.com','mx.example.org'][i % 3],
+    ['VP Sales','Director of Growth','Founder'][i % 3], i === 10 ? 'Parked' : '',
+    i === 22 ? 'I hope this email finds you well.' : '', '']);
+  const csv = csvEngine.unparse([headers, ...sample], { quotes: true, newline: '\r\n' });
   parseLeadCSV(csv, 'Sample Prospeo CSV · 25 fictional leads', { sample: true });
 }
 
@@ -366,11 +379,11 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadSegment(kind) {
-  if (!state.input || exportsPaused()) return;
+function downloadSegment(kind, route = '') {
+  if (!state.input || exportsPaused() || (kind === 'instantly' && campaignHeld())) return;
   try {
     const platform = byId('platform').value;
-    const provider = kind === 'instantly' ? byId('provider-filter').value : '';
+    const provider = kind === 'instantly' ? route || byId('provider-filter').value : '';
     const exportData = Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider);
     const result = Audit.checkedCSV(csvEngine, exportData);
     const name = kind === 'instantly' ? PLATFORM_NAMES[platform] : EXPORT_NAMES[kind];

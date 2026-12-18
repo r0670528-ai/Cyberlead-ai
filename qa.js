@@ -75,8 +75,7 @@ const LaunchQA = (() => {
     for (const { key, label, aliases } of audit.fields) {
       for (const alias of [key, label, ...aliases.split('|')]) values.set(audit.keyOf(alias), row.data[key]);
     }
-    const text = template.replace(/\{\{\s*([\p{L}\p{N}_. -]+)\s*\}\}/gu, (placeholder, name) =>
-      values.get(audit.keyOf(name)) || placeholder);
+    const text = Shield.renderVariables(template, name => values.get(audit.keyOf(name)));
     const report = SpamShield.analyzeCopy(text);
     const matches = report.matches.map((match) => Object.assign([match.text], { index: match.index }));
     return { text, words: report.words, matches, issues: report.issues };

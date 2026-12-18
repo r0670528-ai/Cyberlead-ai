@@ -1,3 +1,5 @@
+import rules from './rules/complianceRules.json' with { type: 'json' };
+
 export async function dns(name, type, signal) {
   const request = new URL('https://cloudflare-dns.com/dns-query');
   request.search = new URLSearchParams({ name, type });
@@ -54,8 +56,8 @@ export function mxResult(answer) {
   if (mx.status === 'unknown') return { status: 'error' };
   if (mx.status !== 'ok') return { status: mx.nullMx ? 'null' : 'missing' };
   const [label] = mx.providers;
-  const provider = mx.providers.length === 1 && ['Google Workspace', 'Microsoft 365'].includes(label)
-    ? label : 'Custom/Gateway';
+  const provider = mx.providers.length !== 1 ? 'Other' : label === 'Microsoft 365'
+    ? 'Microsoft 365 / EOP' : label === 'Google Workspace' ? label : 'Other';
   return { status: 'found', provider, hosts: mx.hosts.map(({ exchange }) => exchange) };
 }
 
@@ -70,8 +72,12 @@ function assessPolicy(answer, spf, strictSpf) {
     const qualifier = records[0].match(/(?:^|\s)([-~+?]?)all(?:\s|$)/i)?.[1];
     return { status: !strictSpf || ['-', '~'].includes(qualifier) ? 'ok' : 'warning', qualifier };
   }
-  const policy = records[0].match(/(?:^|;)\s*p\s*=\s*(none|quarantine|reject)\s*(?:;|$)/i)?.[1].toLowerCase();
-  return { status: !policy || policy === 'none' ? 'warning' : 'ok', policy };
+  const values = key => records[0].split(';').map(part => part.trim().toLowerCase())
+    .filter(part => part.split('=')[0].trim() === key).map(part => part.slice(part.indexOf('=') + 1).trim());
+  const policies = values('p'), pct = values('pct');
+  const policy = policies.length === 1 ? policies[0] : '';
+  const strict = rules.strictPolicies.includes(policy) && (!pct.length || (pct.length === 1 && pct[0] === '100'));
+  return { status: strict ? 'ok' : 'warning', policy, strict };
 }
 
 export async function auditDomain(domain, { lookup = dns, strictSpf = true } = {}) {

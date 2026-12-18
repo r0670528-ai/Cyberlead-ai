@@ -5,7 +5,7 @@ const warmInputs = ['warm-active', 'warm-pause', 'warm-last', 'warm-target', 'wa
 const copyInput = byId('shield-copy');
 let copyReport = null;
 let agencyLogo = '';
-let sendingWebhook = false;
+
 
 function resetSeeds() {
   if (seedInputs.some(({ value }) => value)) {
@@ -40,12 +40,15 @@ function showCopyReport() {
 
 function updateDiagnostics() {
   const [activeDays, pauseDays, lastDaily, target, maxBounce] = warmInputs.map(({ valueAsNumber }) => valueAsNumber);
-  const warmup = warmInputs.every((input) => input.validity.valid) && SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce });
+  const warmup = warmInputs.every((input) => input.validity.valid) && SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce: observedBounce() ?? 0 });
   byId('warm-result').textContent = warmup ? warmup.limit + ' campaign emails per mailbox/day · ' + warmup.label : 'Enter valid warmup values.';
   const seeds = seedInputs.map(({ value }) => value);
   const audit = globalThis.lastSendingAudit;
   const dns = audit?.host === Audit.domain(byId('dns-domain').value.trim()) ? audit : null;
   const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : campaignRows().length, dns, copy: copyReport, warmup, target, seeds });
+  result.checks.push({ label: 'Observed bounce rate below 2%', pass: observedBounce() !== null && !campaignHeld() });
+  result.approved = result.checks.every(check => check.pass);
+  byId('seed-count').textContent = seeds.filter(s => s === 'inbox').length + ' of 3 inboxes reached';
   const badge = byId('launch-approval');
   badge.textContent = result.approved ? 'Approved for pilot' : 'Review required';
   badge.className = 'status-badge ' + (result.approved ? 'ready' : 'manual-review');
@@ -74,6 +77,7 @@ function changedCopy() {
   resetSeeds();
   byId('spin-result').hidden = true;
   showCopyReport();
+  globalThis.refreshSnippet?.();
   updateDiagnostics();
 }
 copyInput.addEventListener('input', changedCopy);
@@ -84,10 +88,11 @@ byId('shield-sample').addEventListener('click', () => {
 byId('spin-build').addEventListener('click', () => {
   const text = copyInput.value.trim();
   if (!text) { copyInput.focus(); return; }
-  const { value, replacements } = SpamShield.makeSpintax(text);
+  const { value, replacements, generic } = SpamShield.makeSpintax(text);
   byId('spin-output').value = value;
   byId('spin-result').hidden = false;
-  status('spin-status', replacements ? replacements + ' phrase groups. Check compatibility in your campaign platform.' : 'No supported phrases to vary. Try the example to see the syntax.');
+  status('spin-status', (generic ? 'High-risk or incomplete text replaced with a neutral draft. ' : '') +
+    replacements + ' phrase groups. Check the message and variable names before sending.');
 });
 byId('spin-copy').addEventListener('click', () => copyText(byId('spin-output').value, 'spin-status', 'spin-output'));
 for (const input of warmInputs) input.addEventListener('input', updateDiagnostics);
@@ -116,9 +121,7 @@ function refreshAgency() {
   byId('report-download').disabled = byId('report-print').disabled = !count || exportsPaused();
   const ready = campaignRows().length;
   byId('export-count').textContent = format(ready) + ' Ready for ' + PLATFORM_NAMES[byId('platform').value];
-  byId('hook-count').textContent = format(ready) + ' Ready';
-  byId('hook-send').disabled = sendingWebhook || !ready || exportsPaused() || state.input?.sample;
-  byId('hook-json').disabled = !ready || exportsPaused();
+
 }
 
 function saveAgencyBlocklist() {
@@ -157,10 +160,15 @@ window.addEventListener('storage', (event) => {
     if (!Array.isArray(entries) || entries.some((value) => typeof value !== 'string')) throw new Error();
     AgencySettings.blocklist = entries;
     AgencySettings.loadError = false;
-    rerun();
-    refreshAgency();
+    if (state.input) rerun();
+    else renderWorkspaceState();
     agencyField.value = entries.join('\n');
-  } catch { status('agency-block-status', 'Could not read the agency blocklist from another tab.', true); }
+  } catch {
+    AgencySettings.loadError = true;
+    if (state.input) rerun();
+    else renderWorkspaceState();
+    status('agency-block-status', 'Could not read the agency blocklist from another tab.', true);
+  }
 });
 
 byId('agency-logo').addEventListener('change', (event) => {
@@ -218,79 +226,8 @@ byId('report-print').addEventListener('click', () => {
   else popup.print();
 });
 
-function webhookPayload() {
-  const { headers, data } = Audit.buildExport(campaignRows(), 'instantly', false, 'universal');
-  return data.map((fields) => Object.fromEntries(headers.map((key, index) => [key, fields[index]])));
-}
-function hookSelectionChanged() {
-  const clay = byId('hook-kind').value === 'clay';
-  byId('hook-token-label').firstChild.textContent = clay ? 'Clay webhook auth token (optional)' : 'Bearer token (optional)';
-  byId('hook-relay-label').hidden = !clay;
-  byId('hook-confirm').checked = false;
-}
-byId('hook-kind').addEventListener('change', hookSelectionChanged);
-byId('hook-url').addEventListener('input', () => { byId('hook-confirm').checked = false; });
-byId('hook-json').addEventListener('click', () => {
-  downloadBlob(new Blob([JSON.stringify({ leads: webhookPayload() }, null, 2)], { type: 'application/json' }), 'cyberlead-ready.json');
-});
-byId('hook-form').addEventListener('submit', async (event) => {
-  event.preventDefault();
-  if (sendingWebhook || exportsPaused() || state.input?.sample || !byId('hook-confirm').checked) return;
-  let sent = 0;
-  try {
-    const target = new URL(byId('hook-url').value);
-    if (target.protocol !== 'https:' || target.username || target.password || target.hash) throw new Error('Use a valid HTTPS webhook URL without embedded credentials.');
-    const clay = byId('hook-kind').value === 'clay';
-    if (clay && (target.origin !== 'https://api.clay.com' || !/^\/v3\/sources\/webhook\/[a-z0-9-]{8,200}\/?$/i.test(target.pathname) || target.search)) {
-      throw new Error('Use the HTTPS Clay webhook URL copied from your table.');
-    }
-    const leads = webhookPayload();
-    if (!leads.length) throw new Error('No Ready rows are available to send.');
-    if (clay && leads.length > 100) throw new Error('The preview sends up to 100 rows per Clay transfer. Use the Clay CSV export for larger lists.');
-    const token = byId('hook-token').value.trim();
-    const relay = clay ? byId('hook-relay').value.trim() : '';
-    const headers = { 'Content-Type': 'application/json' };
-    if (token && !relay) headers[clay ? 'x-clay-webhook-auth' : 'Authorization'] = clay ? token : 'Bearer ' + token;
-    sendingWebhook = true;
-    refreshAgency();
-
-    const send = async (destination, payload, requestHeaders) => {
-      const body = JSON.stringify(payload);
-      if (new Blob([body]).size > 8000000) throw new Error('Webhook payload exceeds 8 MB. Download the JSON or export a smaller segment.');
-      const response = await fetch(destination, {
-        method: 'POST', headers: requestHeaders, body, redirect: 'error', credentials: 'omit',
-        referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(12000),
-      });
-      if (!response.ok) throw new Error('Webhook returned HTTP ' + response.status + '. Check the destination and credentials.');
-    };
-
-    if (clay) {
-      for (const lead of leads) {
-        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(target.origin + target.pathname.replace(/\/$/, '') + '\n' + lead.Email));
-        const key = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-        if (relay) await send('/api/clay-webhook', { url: target.href, lead, token, key }, { ...headers, 'x-preview-access': relay });
-        else await send(target, lead, { ...headers, 'x-clay-webhook-idempotency-key': key });
-        status('hook-status', format(++sent) + ' of ' + format(leads.length) + ' accepted.');
-      }
-    } else {
-      await send(target, { leads }, headers);
-      sent = leads.length;
-    }
-    status('hook-status', format(sent) + ' Ready records accepted by the destination.');
-  } catch (error) {
-    const fallback = error instanceof TypeError || error.name === 'TimeoutError'
-      ? 'Could not confirm the latest delivery. Check the destination logs and its CORS configuration before retrying, or download the payload.' : error.message;
-    status('hook-status', (sent ? format(sent) + ' records confirmed before the error. ' : '') + fallback, true);
-  } finally {
-    byId('hook-confirm').checked = false;
-    sendingWebhook = false;
-    refreshAgency();
-  }
-});
-
-globalThis.refreshV25 = () => { updateDiagnostics(); refreshAgency(); };
+globalThis.refreshV25 = () => { updateDiagnostics(); refreshAgency(); globalThis.refreshPro?.(); };
 for (const id of ['roi-credit', 'roi-cost']) byId(id).addEventListener('input', renderEstimate);
 byId('provider-filter').addEventListener('change', globalThis.refreshV25);
-hookSelectionChanged();
 renderEstimate();
 globalThis.refreshV25();

@@ -26,7 +26,17 @@ function makeWorkspaceId() {
 
 function campaignRows() {
   const provider = byId('provider-filter').value;
-  return state.rows.filter((row) => row.status === 'Ready' && (!provider || row.mx?.provider === provider));
+  const platform = byId('platform').value;
+  return state.rows.filter(row => Router.eligible(row, platform, provider));
+}
+
+function observedBounce() {
+  const field = byId('warm-bounce');
+  return field.value === '' && !field.validity.badInput ? null : field.valueAsNumber;
+}
+
+function campaignHeld() {
+  return Shield.bounceHold(observedBounce());
 }
 
 function exportsPaused() {
@@ -50,7 +60,7 @@ function resetWorkspaceImport() {
 
 function renderWorkspaceState() {
   invalidateDryRun();
-  byId('launch-pack').disabled = exportsPaused() || !campaignRows().length;
+  byId('launch-pack').disabled = exportsPaused() || campaignHeld() || !campaignRows().length;
   byId('review-sample').disabled = exportsPaused() || !state.rows.length;
   byId('save-snapshot').disabled = exportsPaused() || !state.counts?.Ready || state.input?.sample;
   byId('verify-mx').disabled = Boolean(mxJob) || state.loadingStop || state.stopError || !state.rows.some((row) =>
@@ -149,7 +159,7 @@ function workspaceProfiles() {
 function readProfile(profile) {
   if (profile?.version !== 2 || typeof profile.name !== 'string' || !profile.name.trim()) throw new Error('Choose a CyberLead v2 JSON profile.');
   const options = profile.options ?? {};
-  const defaults = { normalize: true, 'clean-company': true };
+  const defaults = { normalize: true, 'clean-first': true, 'clean-company': true };
   const mapping = Object.fromEntries(Audit.fields.flatMap(({ key }) => {
     const entry = profile.mapping?.[key];
     if (entry === null) return [[key, null]];
@@ -237,7 +247,8 @@ function refreshProfiles() {
 
 function defaultProfile() {
   const { options, cap } = parseStored(DEFAULT_RULES_KEY, {});
-  return readProfile({ version: 2, name: 'Unsaved workspace', options, cap });
+  const planner = parseStored('cyberlead:pacing:v3', [1,25,3]);
+  return readProfile({ version: 2, name: 'Unsaved workspace', options, cap, planner });
 }
 
 function persistRules() {
@@ -273,6 +284,15 @@ function selectWorkspace(id) {
   const saved = parseStored(PRIVATE_FILTER_KEY + (id || 'default'), []);
   if (!Array.isArray(saved) || saved.some(entry => typeof entry !== 'string')) throw new Error('Cannot read this workspace’s suppression list.');
   profileId = id;
+  byId('warm-bounce').value = byId('shield-bounce').value = '';
+  byId('dns-domain').value = '';
+  byId('dns-results').replaceChildren();
+  status('dns-status', '');
+  status('pace-status', '');
+  globalThis.lastSendingAudit = null;
+  byId('dry-template').value = byId('snippet-subject').value = copyInput.value = '';
+  byId('spin-output').value = '';
+  changedCopy();
   stopJob++;
   state.pastedStop = saved;
   state.importedStop = [];
@@ -289,6 +309,7 @@ function selectWorkspace(id) {
 function saveProfile(profile, isImport = false) {
   const id = isImport ? makeWorkspaceId() : profileId || makeWorkspaceId();
   const profiles = workspaceProfiles().filter((entry) => entry.id !== id);
+  if (profiles.length >= Shield.rules.maxProfiles) throw new Error('This browser already has 25 clients. Select a saved workspace to update it.');
   if (!isImport) {
     if (state.loadingStop || state.stopError) throw new Error('Resolve the blocklist upload before saving a workspace.');
     const stop = Audit.suppression([...state.pastedStop, ...state.importedStop]);
@@ -379,6 +400,7 @@ function refreshPlatform() {
 }
 
 function launchPack() {
+  if (exportsPaused() || campaignHeld()) return;
   const platform = byId('platform').value;
   const provider = byId('provider-filter').value;
   const { csv, rows } = Audit.checkedCSV(csvEngine, Audit.buildExport(state.rows, 'instantly', false, platform, provider));
@@ -400,6 +422,10 @@ function launchPack() {
 
 async function checkBatchMX() {
   if (mxJob) return;
+  if (state.input?.sample) {
+    status('mx-status', 'Demo uses example MX records only. Load a real CSV to run live DNS checks.');
+    return;
+  }
   const domains = [...new Set(state.rows.filter((row) => row.emailDomain &&
      (row.status === 'Ready' || row.code === 'mx-pending' ||
        (row.status === 'Manual Review' && row.mx?.status === 'error'))).map((row) => row.emailDomain))];
@@ -451,8 +477,13 @@ async function checkSendingDomain() {
   button.disabled = field.disabled = true;
   status('dns-status', 'Checking records for ' + host + '…');
   const report = await Audit.auditDomain(host);
+  if (Audit.domain(field.value.trim()) !== host) {
+    button.disabled = field.disabled = false;
+    return;
+  }
   globalThis.lastSendingAudit = { host, ...report };
   const { mx, spf, dmarc } = report;
+  globalThis.trackSendingDomain?.(host, report);
   const unavailable = 'Unknown · DNS lookup failed.';
   const descriptions = [
     mx.status === 'ok' ? 'Found · ' + mx.providers.join(', ') + ' · ' + mx.hosts.map(({ exchange }) => exchange).join(', ') :
@@ -462,7 +493,7 @@ async function checkSendingDomain() {
       spf.qualifier === '~' ? 'Found · ~all specifies soft fail.' : 'Review · No -all or ~all mechanism.',
     dmarc.status === 'unknown' ? unavailable : dmarc.status === 'missing' ? 'Missing · No direct DMARC record. A parent policy may apply.' :
       dmarc.multiple ? 'Review · Multiple DMARC records.' : !dmarc.policy ? 'Review · No recognized DMARC policy.' :
-        'Found · p=' + dmarc.policy + (dmarc.policy === 'none' ? ' requests monitoring.' : ' requests enforcement.'),
+        (dmarc.strict ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict ? ' · enforced' : ' · full enforcement required'),
   ];
 
   ['MX', 'SPF', 'DMARC'].forEach((name, index) => {
