@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "preview": "node preview-server.js"
+    "preview": "node preview-server.js",
+    "test": "node --test tests/layer3.test.js tests/motion.test.js"
+  },
+  "dependencies": {
+    "@netlify/blobs": "10.7.13"
   }
 }

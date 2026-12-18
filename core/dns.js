@@ -1,3 +1,5 @@
+import rules from './rules/complianceRules.json' with { type: 'json' };
+
 export async function dns(name, type, signal) {
   const request = new URL('https://cloudflare-dns.com/dns-query');
   request.search = new URLSearchParams({ name, type });
@@ -54,29 +56,53 @@ export function mxResult(answer) {
   if (mx.status === 'unknown') return { status: 'error' };
   if (mx.status !== 'ok') return { status: mx.nullMx ? 'null' : 'missing' };
   const [label] = mx.providers;
-  const provider = mx.providers.length === 1 && ['Google Workspace', 'Microsoft 365'].includes(label)
-    ? label : 'Custom/Gateway';
+  const provider = mx.providers.length !== 1 ? 'Other' : label === 'Microsoft 365'
+    ? 'Microsoft 365 / EOP' : label === 'Google Workspace' ? label : 'Other';
   return { status: 'found', provider, hosts: mx.hosts.map(({ exchange }) => exchange) };
+}
+
+function txtRecords(answer) {
+  return answer.records.map(record => (Array.isArray(record) ? record.join('') :
+    record.replace(/"\s*"/g, '').replace(/^"|"$/g, '')).trim());
 }
 
 function assessPolicy(answer, spf, strictSpf) {
   if (answer.status === 'unknown') return { status: 'unknown' };
   const version = spf ? /^v=spf1(?:\s|$)/i : /^v=DMARC1(?:\s*;|$)/i;
-  const records = answer.records.map((record) => (Array.isArray(record) ? record.join('') :
-    record.replace(/"\s*"/g, '').replace(/^"|"$/g, '')).trim()).filter((record) => version.test(record));
+  const records = txtRecords(answer).filter((record) => version.test(record));
   if (!records.length) return { status: 'missing' };
   if (records.length > 1) return { status: 'warning', multiple: true };
   if (spf) {
     const qualifier = records[0].match(/(?:^|\s)([-~+?]?)all(?:\s|$)/i)?.[1];
     return { status: !strictSpf || ['-', '~'].includes(qualifier) ? 'ok' : 'warning', qualifier };
   }
-  const policy = records[0].match(/(?:^|;)\s*p\s*=\s*(none|quarantine|reject)\s*(?:;|$)/i)?.[1].toLowerCase();
-  return { status: !policy || policy === 'none' ? 'warning' : 'ok', policy };
+  const values = key => records[0].split(';').map(part => part.trim().toLowerCase())
+    .filter(part => part.split('=')[0].trim() === key).map(part => part.slice(part.indexOf('=') + 1).trim());
+  const policies = values('p'), pct = values('pct');
+  const policy = policies.length === 1 ? policies[0] : '';
+  const strict = rules.strictPolicies.includes(policy) && (!pct.length || (pct.length === 1 && pct[0] === '100'));
+  return { status: strict ? 'ok' : 'warning', policy, strict };
 }
 
-export async function auditDomain(domain, { lookup = dns, strictSpf = true } = {}) {
-  const [mx, spf, dmarc] = await Promise.allSettled([
+// A selector lookup can show a published key, never prove a message was signed.
+function assessDkim(answer, selector) {
+  if (answer.status === 'unknown') return { selector, status:'unknown' };
+  const keys = txtRecords(answer).filter(record => /(?:^|;)\s*p\s*=/i.test(record));
+  if (!keys.length) return { selector, status:'missing' };
+  const parts = keys[0].split(';').map(tag=>tag.trim());
+  const versions = parts.filter(tag=>/^v\s*=/i.test(tag));
+  const p = parts.filter(tag=>/^p\s*=/i.test(tag));
+  const published = keys.length===1 && p.length===1 &&
+    (!versions.length || (versions.length===1 && /^v\s*=\s*DKIM1$/i.test(parts[0]))) &&
+    /^p=[a-z0-9+/]+={0,2}$/i.test(p[0].replace(/\s/g,''));
+  return { selector, status:published ? 'published' : 'invalid' };
+}
+
+export async function auditDomain(domain, { lookup = dns, strictSpf = true, selectors = [] } = {}) {
+  const probes = [...new Set(selectors)].filter(s=>/^[a-z0-9][a-z0-9_-]{0,62}$/i.test(s)).slice(0,8);
+  const [mx, spf, dmarc, ...keys] = await Promise.allSettled([
     lookup(domain, 'MX'), lookup(domain, 'TXT'), lookup('_dmarc.' + domain, 'TXT'),
+    ...probes.map(selector=>lookup(selector+'._domainkey.'+domain,'TXT')),
   ]);
   const answer = (result) => result.status === 'fulfilled' ? result.value : { status: 'unknown', records: [] };
   const result = {
@@ -86,5 +112,9 @@ export async function auditDomain(domain, { lookup = dns, strictSpf = true } = {
   const checks = Object.values(result);
   const verdict = checks.some(({ status }) => status === 'missing') ? 'missing'
     : checks.some(({ status }) => status !== 'ok') ? 'warning' : 'ok';
+  if (probes.length) {
+    result.dkim = keys.map((key,i)=>assessDkim(answer(key),probes[i]));
+    if (verdict==='ok' && !result.dkim.some(key=>key.status==='published')) return { ...result, verdict:'warning' };
+  }
   return { ...result, verdict };
 }

@@ -1,5 +1,5 @@
 import { Resolver } from 'node:dns/promises';
-import { auditDomain as assessDomain } from '../../core/auditorEngine.js';
+import { auditDomain as assessDomain, mxResult } from '../../core/dns.js';
 
 export function normalizeDomain(text) {
   const domain = text.trim().toLowerCase()
@@ -11,23 +11,47 @@ export function normalizeDomain(text) {
     ? domain : '';
 }
 
-export async function auditDomain(domain, { timeout = 2000, tries = 2, deadlineMs } = {}) {
+async function resolve(resolver, name, type) {
+  try {
+    const records = await (type === 'MX' ? resolver.resolveMx(name) : resolver.resolveTxt(name));
+    return { status: 'ok', records };
+  } catch (error) {
+    const status = error?.code === 'ENOTFOUND' ? 'nxdomain' : error?.code === 'ENODATA' ? 'ok' : 'unknown';
+    return { status, records: [] };
+  }
+}
+
+export async function auditDomain(domain, { timeout = 1100, tries = 1, deadlineMs = 1600, selector } = {}) {
   const resolver = new Resolver({ timeout, tries });
   const timer = deadlineMs === undefined ? undefined : setTimeout(() => resolver.cancel(), deadlineMs);
   try {
     return await assessDomain(domain, {
-      strictSpf: false,
-      async lookup(name, type) {
-        try {
-          const records = await (type === 'MX' ? resolver.resolveMx(name) : resolver.resolveTxt(name));
-          return { status: 'ok', records };
-        } catch (error) {
-          const status = error?.code === 'ENOTFOUND' ? 'nxdomain' : error?.code === 'ENODATA' ? 'ok' : 'unknown';
-          return { status, records: [] };
-        }
-      },
+      selectors: selector ? [selector] : ['default','google','selector1','selector2','s1','s2','k1'],
+      lookup: (name,type) => resolve(resolver,name,type),
     });
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Resolve only domains without imported MX evidence. Leave timeouts unchecked.
+export async function recipientMX(domains) {
+  const results = new Map();
+  if (!domains.size) return results;
+  const resolver = new Resolver({timeout:900,tries:1});
+  const deadline = Date.now()+2600;
+  const timer = setTimeout(()=>resolver.cancel(),2600);
+  const hosts = domains.values();
+  async function worker() {
+    while (Date.now()<deadline) {
+      const domain = hosts.next().value;
+      if (!domain) break;
+      const mx = mxResult(await resolve(resolver,domain,'MX'));
+      if (mx.status!=='error') results.set(domain,mx);
+    }
+  }
+  try {
+    await Promise.all(Array.from({length:Math.min(domains.size,10)},worker));
+    return results;
+  } finally { clearTimeout(timer); }
 }

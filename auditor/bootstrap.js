@@ -1,5 +1,9 @@
+import * as Router from '../core/platformAdapter.js';
+import * as Shield from '../core/complianceShield.js';
+import * as Proof from '../core/proof.js';
 import * as Audit from '../core/auditorEngine.js';
 import * as SpamShield from '../core/spamShield.js';
+import { companion } from './companion.js';
 
 const blockKey = 'cyberlead:agency-blocklist:v25';
 let blocklist = [];
@@ -11,7 +15,7 @@ try {
 } catch { loadError = true; }
 
 Object.assign(globalThis, {
-  Audit, OfflineCSV: Audit.CSV, SpamShield, estimateClay: Audit.estimateClay,
+  Audit, Router, Shield, Proof, companion, OfflineCSV: Audit.CSV, SpamShield, estimateClay: Audit.estimateClay,
   AgencySettings: {
     blocklist, loadError,
     save(tokens) {
@@ -22,7 +26,7 @@ Object.assign(globalThis, {
   },
 });
 
-for (const source of ['/qa.js', '/app.js', '/workspace.js', '/auditor/v25.js']) {
+for (const source of ['/qa.js', '/app.js', '/workspace.js', '/auditor/v25.js', '/auditor/shell.js', '/auditor/pro.js']) {
   await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = source;

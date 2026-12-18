@@ -3,9 +3,8 @@
 const byId = (id) => document.getElementById(id);
 const csvEngine = globalThis.Papa || OfflineCSV;
 const MAX_ROWS = 50000;
-const PAGE_SIZE = 10;
-const EXPORT_NAMES = { clay: 'Clay', review: 'Manual Review' };
-const PLATFORM_NAMES = { instantly: 'Instantly', smartlead: 'Smartlead', lemlist: 'Lemlist', universal: 'Universal CSV' };
+const EXPORT_NAMES = { quarantine: 'Catch-All Quarantine', clay: 'Clay', review: 'Manual Review' };
+const PLATFORM_NAMES = Router.platforms;
 const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company'];
 const SAMPLE_HEADERS = ['Person Email', 'Person First Name', 'Person Last Name', 'Company Name', 'Company Website', 'Person LinkedIn URL'];
 const SAMPLE = [
@@ -73,12 +72,19 @@ function leadTable(parsed) {
 
 function clearLeadImport() {
   importJob++;
+  companion.cancel();
   resetWorkspaceImport();
   state.scenarioStop = [];
   state.input = null;
   state.rows = [];
   state.counts = null;
   byId('results').hidden = true;
+  byId('mapping').replaceChildren();
+  byId('table-body').replaceChildren();
+  byId('claygent-output').value = '';
+  byId('summary-copy').value = '';
+  byId('claygent').hidden = true;
+  byId('claygent-toggle').setAttribute('aria-expanded', 'false');
   byId('scenario-note').textContent = '';
   renderWorkspaceState();
 }
@@ -86,24 +92,56 @@ function clearLeadImport() {
 function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
   clearLeadImport();
   const job = importJob;
+  companion.begin();
   state.scenarioStop = suppression;
   status('status', 'Reading ' + label + '…');
   const fail = (error) => {
-    if (job === importJob) status('status', error.message || 'The CSV could not be read.', true);
+    if (job !== importJob) return;
+    companion.cancel();
+    status('status', error.message || 'The CSV could not be read.', true);
   };
-  const complete = (parsed) => {
+  const complete = async (parsed) => {
     if (job !== importJob) return;
     try {
       const { headers, records } = leadTable(parsed);
       const auto = Audit.detect(headers);
-      state.input = { headers, records, auto, mapping: { ...auto }, edited: new Set(), label, sample,
+      const schema = Audit.detectSchema(headers);
+      const nextInput = { headers, records, schema, auto, mapping: { ...auto }, edited: new Set(), label, sample,
         contactPrefix: !sample && makeWorkspaceId() };
-      if (!sample) applySavedMapping(state.input);
+      if (!sample) applySavedMapping(nextInput);
+      const signature = () => [pendingMapping, state.pastedStop, state.importedStop, AgencySettings.blocklist,
+        ...RULE_CHECKBOXES.map(key => byId(key).checked), byId('contact-cap').value];
+      const initial = signature();
+      const audit = Audit.auditSteps(records, nextInput.mapping, auditRules(nextInput), currentSuppression());
+      let start = performance.now(), update = start;
+      let step = audit.next();
+      while (!step.done) {
+        if (performance.now()-start >= 6) {
+          if (performance.now()-update > 100) {
+            status('status', step.value === records.length ? 'Checking duplicates and company limits…' :
+              'Checking ' + format(step.value) + ' of ' + format(records.length) + ' rows…');
+            update = performance.now();
+          }
+          await (globalThis.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve,0)));
+          if (job !== importJob) return;
+          start = performance.now();
+        }
+        step = audit.next();
+      }
+      // Settings or blocklists can change while a large upload is in progress.
+      // Only expose a complete, current result to exports and the ROI ledger.
+      if (signature().some((value,i) => value !== initial[i])) return complete(parsed);
+      state.input = nextInput;
+      if (!sample) startAuditFingerprint(state.input);
       filters.value = 'All';
       buildMapping();
+      setPanelDefaults();
+      byId('sim-raw').value = sample ? '3' : '50';
       byId('results').hidden = false;
       status('status', label + ' · ' + format(records.length) + ' imported rows');
-      rerun();
+      renderAudit(step.value);
+      if (!byId('audit').hidden) window.scrollTo({top:0, behavior:'instant'});
+      companion.finish();
     } catch (error) {
       fail(error);
     }
@@ -150,9 +188,8 @@ function buildMapping() {
 
 const format = (number) => number.toLocaleString('en-US', { maximumSignificantDigits: 15 });
 
-function rerun() {
-  if (!state.input) return;
-  const rules = {
+function auditRules(input) {
+  return {
     normalize: byId('normalize').checked,
     requireLinkedIn: byId('require-linkedin').checked,
     requireWebsite: byId('require-website').checked,
@@ -162,9 +199,17 @@ function rerun() {
     mx: mxResults,
     mxApplied,
     excluded: excludedByUser,
-    contactPrefix: state.input.contactPrefix,
+    contactPrefix: input.contactPrefix,
   };
-  state.rows = Audit.run(state.input.records, state.input.mapping, rules, currentSuppression());
+}
+
+function rerun() {
+  if (!state.input) return;
+  renderAudit(Audit.run(state.input.records, state.input.mapping, auditRules(state.input), currentSuppression()));
+}
+
+function renderAudit(rows) {
+  state.rows = rows;
   const counts = Object.create(null);
   let cleaned = 0;
   for (const row of state.rows) {
@@ -173,12 +218,16 @@ function rerun() {
     if (row.cleanedCompany && row.status !== 'Excluded') cleaned++;
   }
   state.counts = counts;
+  const mapped = Object.values(state.input.mapping).filter(index => index >= 0).length;
+  byId('mapping-count').textContent = format(mapped) + ' of ' + Audit.fields.length + ' fields mapped';
+  byId('segment-count').textContent = ['Ready', 'Manual Review', 'Excluded']
+    .map(label => format(counts[label] ?? 0) + ' ' + label).join(' · ');
   state.page = 0;
   const metrics = [
     ['Rows uploaded', state.rows.length], [statusLabel('Ready'), counts.Ready],
     ['Manual Review', counts['Manual Review']], ['Excluded rows', counts.Excluded],
     ['Duplicates removed', counts.duplicate], ['Blocked by Suppression List', counts.suppression],
-    ['Invalid or missing email', counts.syntax], ['Free email providers', counts.free],
+    ['Invalid or missing email', (counts.syntax ?? 0) + (counts.invalid ?? 0)], ['Free email providers', counts.free],
     ['Deliverability Typo Guard', counts.guard],
     ['Company names cleaned', cleaned],
   ];
@@ -221,15 +270,16 @@ function renderEstimate() {
 }
 
 function renderPreview() {
+  const pageSize = document.body.dataset.mode === 'pro' ? 25 : 10;
   const selected = filters.value === 'All' ? state.rows : state.rows.filter((row) => row.status === filters.value);
-  const start = state.page * PAGE_SIZE;
-  const preview = selected.slice(start, start + PAGE_SIZE);
+  const start = state.page * pageSize;
+  const preview = selected.slice(start, start + pageSize);
   byId('preview-count').textContent = preview.length
     ? format(start + 1) + '–' + format(start + preview.length) + ' of ' + format(selected.length) + ' rows'
     : 'No rows match this status.';
   byId('table-wrap').hidden = !preview.length;
   byId('previous').disabled = state.page === 0;
-  byId('next').disabled = start + PAGE_SIZE >= selected.length;
+  byId('next').disabled = start + pageSize >= selected.length;
   byId('table-body').replaceChildren(...preview.map((row) => {
     const line = document.createElement('tr');
     const statusCell = document.createElement('td');
@@ -238,6 +288,9 @@ function renderPreview() {
     badge.textContent = statusLabel(row.status);
     statusCell.append(badge);
     line.append(statusCell);
+    const riskCell = document.createElement('td');
+    riskCell.textContent = row.catchAll ? 'Catch-all ' + row.catchScore + '/100' : row.role ? 'Role' : row.hardFailure ? 'Invalid' : '—';
+    line.append(riskCell);
     for (const value of Audit.baseKeys.map((key) => row.data[key])) {
       const cell = document.createElement('td');
       cell.textContent = value || '—';
@@ -246,7 +299,7 @@ function renderPreview() {
     }
     const evidence = document.createElement('td');
     const opener = document.createElement('span');
-    opener.textContent = row.data.opener || '—';
+    opener.textContent = row.naturalness == null ? row.data.opener || '—' : row.naturalness + '% · ' + row.data.opener;
     opener.title = row.data.opener;
     evidence.append(opener);
     if (row.data.source && /^https?:\/\//i.test(row.data.source) && Audit.domain(row.data.source)) {
@@ -281,8 +334,9 @@ function updateExportButtons() {
   for (const button of exports) {
     const kind = button.dataset.export;
     const available = kind === 'review' ? state.counts?.['Manual Review']
+      : kind === 'quarantine' ? state.rows.some(row => row.status === 'Manual Review' && row.quarantine)
       : kind === 'instantly' ? campaignRows().length : state.counts?.Ready || companies;
-    button.disabled = exportsPaused() || !available;
+    button.disabled = exportsPaused() || (kind === 'instantly' && campaignHeld()) || !available;
   }
   renderClaygent();
 }
@@ -318,7 +372,8 @@ async function importSuppression(file) {
         : parsed.data.flat()).flatMap(tokensFromText);
     }
     const parsedList = Audit.suppression(state.importedStop);
-    status('suppression-status', file.name + ' · ' + format(parsedList.emails.size + parsedList.domains.size) + ' unique email and domain entries');
+    const count = parsedList.emails.size + parsedList.domains.size;
+    status('suppression-status', file.name + ' · ' + format(count) + (count === 1 ? ' unique entry' : ' unique entries'));
   } catch (error) {
     if (job === stopJob) {
       state.stopError = true;
@@ -327,7 +382,9 @@ async function importSuppression(file) {
   } finally {
     if (job === stopJob) {
       state.loadingStop = false;
-      rerun();
+      if (!state.stopError) persistSuppression();
+      if (state.input) rerun();
+      else renderWorkspaceState();
     }
   }
 }
@@ -337,7 +394,12 @@ function loadSample(scroll) {
     byId('audit').scrollIntoView({ block: 'start' });
     byId('sample').focus({ preventScroll: true });
   }
-  const csv = csvEngine.unparse([SAMPLE_HEADERS, ...SAMPLE], { quotes: true, newline: '\r\n' });
+  const headers = [...SAMPLE_HEADERS, 'Email Status', 'MX Host', 'Job Title', 'Domain Status', 'Opener', 'Source URL'];
+  const sample = SAMPLE.map((row, i) => [...row, [5,6].includes(i) ? 'Catch-all' : 'Verified',
+    ['aspmx.l.google.com','example.mail.protection.outlook.com','mx.example.org'][i % 3],
+    ['VP Sales','Director of Growth','Founder'][i % 3], i === 10 ? 'Parked' : '',
+    i === 22 ? 'I hope this email finds you well.' : '', '']);
+  const csv = csvEngine.unparse([headers, ...sample], { quotes: true, newline: '\r\n' });
   parseLeadCSV(csv, 'Sample Prospeo CSV · 25 fictional leads', { sample: true });
 }
 
@@ -352,11 +414,11 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadSegment(kind) {
-  if (!state.input || exportsPaused()) return;
+function downloadSegment(kind, route = '') {
+  if (!state.input || exportsPaused() || (kind === 'instantly' && campaignHeld())) return;
   try {
     const platform = byId('platform').value;
-    const provider = kind === 'instantly' ? byId('provider-filter').value : '';
+    const provider = kind === 'instantly' ? route || byId('provider-filter').value : '';
     const exportData = Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider);
     const result = Audit.checkedCSV(csvEngine, exportData);
     const name = kind === 'instantly' ? PLATFORM_NAMES[platform] : EXPORT_NAMES[kind];
@@ -394,6 +456,21 @@ function campaignPlan() {
 
 function renderPlanner() {
   const plan = campaignPlan();
+  const week = byId('launch-week');
+  week.hidden = !plan.days;
+  week.replaceChildren();
+  if (plan.days) {
+    // Distribute whole sends over the existing plan without exceeding daily capacity.
+    for (let day = 0; day < 7; day++) {
+      const sends = day < plan.days
+        ? Math.floor(plan.messages / plan.days) + Number(day < plan.messages % plan.days) : 0;
+      const cell = document.createElement('li');
+      const value = document.createElement('b');
+      value.textContent = format(sends);
+      cell.append('Day ' + (day + 1), value);
+      week.append(cell);
+    }
+  }
   byId('planner-ready').textContent = format(plan.ready) + ' ' + statusLabel('Ready') + ' · ' + PLATFORM_NAMES[byId('platform').value] + ' export';
   byId('planner-warning').hidden = !(plan.dailyLimit > 30);
   byId('planner-result').textContent = plan.days === undefined
@@ -457,9 +534,17 @@ byId('copy-summary').addEventListener('click', () => {
 for (const input of plannerInputs) input.addEventListener('input', renderPlanner);
 
 byId('choose').addEventListener('click', () => fileInput.click());
+byId('clear-csv').addEventListener('click', () => {
+  clearLeadImport();
+  status('status', '');
+  byId('choose').focus();
+});
 fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;
-  if (file) parseLeadCSV(file, file.name);
+  if (file) {
+    if (location.hash && location.hash !== '#audit') location.hash = 'audit';
+    parseLeadCSV(file, file.name);
+  }
   fileInput.value = '';
 });
 byId('sample').addEventListener('click', () => loadSample(false));
@@ -476,6 +561,7 @@ byId('previous').addEventListener('click', () => { state.page--; renderPreview()
 byId('next').addEventListener('click', () => { state.page++; renderPreview(); });
 byId('suppression-text').addEventListener('input', (event) => {
   state.pastedStop = tokensFromText(event.target.value);
+  persistSuppression();
   rerun();
 });
 suppressionInput.addEventListener('change', () => {
@@ -488,9 +574,11 @@ byId('clear-suppression').addEventListener('click', () => {
   state.loadingStop = false;
   state.stopError = false;
   state.importedStop = [];
+  persistSuppression();
   byId('clear-suppression').hidden = true;
   status('suppression-status', '');
-  rerun();
+  if (state.input) rerun();
+  else renderWorkspaceState();
 });
 for (const button of exports) button.addEventListener('click', () => downloadSegment(button.dataset.export));
 

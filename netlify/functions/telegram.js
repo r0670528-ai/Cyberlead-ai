@@ -1,5 +1,15 @@
 import { timingSafeEqual } from 'node:crypto';
-import { auditDomain, normalizeDomain } from '../lib/dns-audit.js';
+import { account, watermark } from '../lib/bot-access.js';
+import { auditCSV, checkFile, command, downloadCSV, execute, InputError } from '../lib/bot-engine.js';
+
+const HELP = [
+  'Отправьте CSV-файл в личном чате. Укажите Instantly или Smartlead в подписи, либо получите оба формата.',
+  'Файл обрабатывается на сервере бота. Для проверки MX используются только домены. Для локальной обработки откройте веб-аудитор.',
+  '/check текст письма или опенер',
+  '/dns example.com [селектор DKIM]',
+  '/auth ключ лицензии',
+  'Free · 100 строк на файл и 3 проверки текста в сутки (UTC).',
+].join('\n');
 
 const AUDITOR_URL = 'https://cyberlead.netlify.app';
 const WELCOME = '👋 <b>Добро пожаловать в CyberLead AI!</b>\n\nЯ помогу проверить техническую готовность вашего домена к холодным B2B-рассылкам (MX, SPF, DMARC) и собрать базу целевых ЛПР в США/Европе.\n\nВыберите действие ниже или просто отправьте мне любой домен (например: <code>stripe.com</code>):';
@@ -27,14 +37,16 @@ async function telegramRequest(method, payload) {
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(4500),
+    ...(payload instanceof FormData ? { body:payload } :
+      {headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),
+    signal: AbortSignal.timeout(payload instanceof FormData ? 12000 : 4500),
     redirect: 'error',
   });
-  if (!response.ok || (await response.json()).ok !== true) {
+  const result = await response.json();
+  if (!response.ok || result.ok !== true) {
     throw new Error('Telegram API request failed');
   }
+  return result.result;
 }
 
 function sendMessage(chatId, text, replyMarkup) {
@@ -63,35 +75,21 @@ function parseUpdate(body) {
   return body;
 }
 
-function describeMx({ status, nullMx, hosts, providers }) {
-  if (status === 'unknown') return '⚠️ <b>MX:</b> DNS-запрос не завершился. Повторите проверку.';
-  if (nullMx) return '❌ <b>MX:</b> Null MX. Домен явно не принимает входящие письма.';
-  if (status === 'missing') return '❌ <b>MX:</b> явные записи не найдены. Проверьте настройку входящей почты.';
-  const providerNames = providers.map((provider) => provider === 'custom' ? 'Собственный MX / шлюз' : provider);
-  const names = hosts.slice(0, 4).map(({ priority, exchange }) => `<code>${priority} ${htmlEscape(exchange)}</code>`);
-  if (hosts.length > names.length) names.push(`+ ещё ${hosts.length - names.length}`);
-  return `✅ <b>MX:</b> ${providerNames.join(', ')}\n${names.join(', ')}`;
-}
-
-function describeTxt({ status, multiple, policy }, type) {
-  if (status === 'unknown') return `⚠️ <b>${type}:</b> DNS-запрос не завершился. Повторите проверку.`;
-  if (status === 'missing') return `❌ <b>${type}:</b> запись не найдена.`;
-  if (multiple) return `⚠️ <b>${type}:</b> найдено несколько записей. Проверьте конфигурацию.`;
-  if (type === 'SPF') return '✅ <b>SPF:</b> найдена запись <code>v=spf1</code>.';
-  if (!policy) return '⚠️ <b>DMARC:</b> запись найдена, но политика <code>p=</code> отсутствует или некорректна.';
-  if (policy === 'none') return '⚠️ <b>DMARC:</b> <code>p=none</code> — режим мониторинга.';
-  return `✅ <b>DMARC:</b> <code>p=${policy}</code>.`;
-}
-
-async function formatAudit(domain) {
-  const { mx, spf, dmarc, verdict } = await auditDomain(domain);
-  const summary = {
-    ok: '✅ Основные DNS-записи найдены. Перед запуском проверьте DKIM и аутентификацию по заголовкам тестового письма.',
-    missing: '❌ Базовая DNS-проверка не пройдена. Проверьте отсутствующие записи перед запуском.',
-    warning: '⚠️ Готовность подтверждена частично. Разберите предупреждения и повторите проверку перед запуском.',
-  };
-  return [`🔍 <b>DNS-аудит</b> · <code>${htmlEscape(domain)}</code>`, describeMx(mx), describeTxt(spf, 'SPF'), describeTxt(dmarc, 'DMARC'),
-    '<b>Вердикт</b>\n' + summary[verdict], 'DNS-аудит не прогнозирует попадание писем во входящие.'].join('\n\n');
+async function sendAudit(chatId, message, tier) {
+  const doc = message.document;
+  checkFile({name:doc.file_name, size:doc.file_size});
+  const file = await telegramRequest('getFile',{file_id:doc.file_id});
+  const path = file?.file_path;
+  if (!path || !/^[\w./-]+$/.test(path) || path.includes('..')) throw new Error('Invalid file path');
+  const text = await downloadCSV('https://api.telegram.org/file/bot'+process.env.TELEGRAM_BOT_TOKEN.trim()+'/'+path);
+  const {summary,files} = await auditCSV(text,tier,message.caption);
+  await sendMessage(chatId,watermark('<pre>'+htmlEscape(summary)+'</pre>',tier));
+  for (const file of files) {
+    const form = new FormData();
+    form.set('chat_id',String(chatId));
+    form.set('document',new Blob([file.bytes],{type:'text/csv;charset=utf-8'}),file.name);
+    await telegramRequest('sendDocument',form);
+  }
 }
 
 function hasChatId(chatId) {
@@ -122,31 +120,46 @@ async function forwardLead(adminChatId, chatId, sender, text) {
   }
 }
 
-async function handleMessage(message, adminChatId) {
+async function handleMessage(message, adminChatId, event, updateId) {
   const chatId = message.chat?.id;
-  if (!hasChatId(chatId) || typeof message.text !== 'string' || message.text.length > 8192) return;
-  const text = message.text.trim();
-  if (!text) return;
-  if (/^\/start(?:@Cyberlead_audit_bot)?(?:\s|$)/i.test(text)) {
-    await sendMessage(chatId, WELCOME, MENU);
-    return;
+  if (!hasChatId(chatId) || message.from?.is_bot) return;
+  const text = typeof message.text==='string' ? message.text.trim() : '';
+  if ((!text && !message.document) || text.length>8192) return;
+  const privateChat = message.chat.type==='private' && message.from?.id===chatId;
+  const cmd = command(text);
+  const isStart = /^\/start(?:@Cyberlead_audit_bot)?(?:\s|$)/i.test(text);
+  const needsPrivate = message.document || (cmd.name && !['dns','help','csv'].includes(cmd.name));
+  if (needsPrivate && !privateChat) return sendMessage(chatId,'Проверяйте файлы, текст и ключи только в личном чате с ботом.');
+  if (needsPrivate && !process.env.TELEGRAM_WEBHOOK_SECRET?.trim()) {
+    return sendMessage(chatId,'Для обработки файлов, текстов и ключей требуется настроить секрет вебхука.');
   }
-  if (text.startsWith('/')) {
-    await sendMessage(chatId, DOMAIN_PROMPT);
-    return;
+  const user = account(event,'tg',message.from?.id ?? chatId,updateId ?? message.message_id);
+  let tier = 'Free';
+  try {
+    if (privateChat && process.env.TELEGRAM_WEBHOOK_SECRET?.trim()) tier = await user.tier();
+    if (message.document) {
+      if (!await user.claimFile(updateId ?? message.message_id)) return;
+      return await sendAudit(chatId,message,tier);
+    }
+    if (isStart || ['help','csv'].includes(cmd.name)) {
+      return sendMessage(chatId,watermark((isStart ? WELCOME+'\n\n' : '')+HELP,tier),MENU);
+    }
+    if (cmd.name) {
+      const result = await execute(cmd,user,tier);
+      if (cmd.name==='auth') tier = await user.tier();
+      return sendMessage(chatId,watermark('<pre>'+htmlEscape(result)+'</pre>',tier),cmd.name==='dns'?REPORT_MENU:undefined);
+    }
+    if (text.startsWith('/') || /\bCL-(PRO|AGENCY)-/i.test(text)) return sendMessage(chatId,HELP);
+    if (text.startsWith('@') || /\s/.test(text) || text.length>20) {
+      if (!privateChat) return;
+      if (adminChatId) await forwardLead(adminChatId,chatId,message.from,text);
+      return sendMessage(chatId,ACCEPTED);
+    }
+    return sendMessage(chatId,DOMAIN_PROMPT);
+  } catch (error) {
+    const msg = error instanceof InputError ? error.message : 'Не удалось завершить проверку. Повторите попытку позже.';
+    return sendMessage(chatId,watermark(htmlEscape(msg),tier));
   }
-  const domain = normalizeDomain(text);
-  if (domain) {
-    await sendMessage(chatId, await formatAudit(domain), REPORT_MENU);
-    return;
-  }
-  if (text.startsWith('@') || /\s/.test(text) || text.length > 20) {
-    if (message.chat?.type && message.chat.type !== 'private') return;
-    if (adminChatId) await forwardLead(adminChatId, chatId, message.from, text);
-    await sendMessage(chatId, ACCEPTED);
-    return;
-  }
-  await sendMessage(chatId, DOMAIN_PROMPT);
 }
 
 function json(statusCode, ok) {
@@ -175,7 +188,7 @@ export const handler = async (event, context) => {
   }
   try {
     if (update.callback_query) await handleCallback(update.callback_query);
-    else if (update.message) await handleMessage(update.message, ADMIN_CHAT_ID?.trim());
+    else if (update.message) await handleMessage(update.message, ADMIN_CHAT_ID?.trim(), event, update.update_id);
     return json(200, true);
   } catch {
     // Fetch errors can contain the token-bearing URL, so keep logs free of error details and chat data.

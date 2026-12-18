@@ -9,23 +9,272 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/assets/ember.css">
+<link rel="stylesheet" href="/auditor/pro.css">
+<link rel="stylesheet" href="/auditor/companion.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://cloudflare-dns.com; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <meta name="robots" content="noindex"><script type="module" src="/auditor/bootstrap.js"></script>
 </head>
-<body class="auditor-page"><header class="top site-header"><div class="shell top-inner"><a class="site-brand" href="/"><span class="brand-ember" aria-hidden="true"></span>CyberLead<span class="brand-ai">AI</span></a><nav aria-label="Main navigation"><a href="/">Overview</a><a href="/auditor" aria-current="page">Auditor</a><a class="nav-case" href="/#cases">Case Studies</a><a class="nav-price" href="/#pricing">Pricing</a></nav><span class="head-note">LOCAL WORKSPACE</span></div></header><main class="auditor-grid shell"><aside class="workspace-rail"><p class="eyebrow">WORKSPACE</p><nav aria-label="Workspace tools"><a href="#audit" data-view="audit">CSV Audit</a><a href="#diagnostics" data-view="diagnostics">Inbox &amp; Spam</a><a href="#agency-tools" data-view="agency-tools">Agency Tools</a></nav><p class="fine">Lead data is processed on this device. DNS queries share only the domains you choose to check.</p></aside><div class="workspace-main"><div id="audit-pane" class="tool-view">    <section class="shell cleaner" id="audit" aria-labelledby="audit-title">
-      <div class="section-heading"><div><p class="eyebrow">OUTBOUND WORKSPACE · V2.5</p><h2 id="audit-title">Outbound Audit</h2></div><span class="privacy"><span class="signal"></span> CSV stays in your browser until you export or send it</span></div>
-      <fieldset class="mode-picker"><legend>Workspace mode</legend><label><input type="radio" name="workspace-mode" value="guided" checked> Fix my first campaign</label><label><input type="radio" name="workspace-mode" value="agency"> Agency Launch QA</label></fieldset>
-      <div class="workspace">
-        <section id="guided" aria-labelledby="guided-title">
-          <div class="panel-heading"><h3 id="guided-title">Guided campaign check</h3><p>Start with your file or practice on a sample incident.</p></div>
-          <div class="inline-actions scenarios"><button class="button secondary" type="button" data-scenario="suppression">Opt-outs returned after a merge</button><button class="button secondary" type="button" data-scenario="template">A Clay variable broke</button><button class="button secondary" type="button" data-scenario="evidence">An AI opener lost its source</button></div>
+<body class="auditor-page" data-mode="guided">
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <aside class="sidebar" id="sidebar" aria-label="Auditor navigation">
+    <div class="rail-head"><a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a><button type="button" class="icon-button mobile" id="close-nav" aria-label="Close navigation"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button></div>
+    <p class="eyebrow">Workspace</p>
+    <nav aria-label="Workspace tools">
+      <a href="#audit" data-view="audit" aria-current="page"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16q1 0 1 1v15q0 1-1 1H4q-1 0-1-1v-15q0-1 1-1ZM3 9h18M3 15h18M10 9v11"/></svg><span>CSV Hygiene &amp; Auto-Mapper</span></a>
+      <a href="#signal" data-view="signal"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8l10 6 10-6M13 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6M19 1v6m-3-3h6"/></svg><span>AI Signal &amp; Opener Guard</span></a>
+      <a href="#launch" data-view="launch"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16h18M7 16v-5m5 5V7m5 9V3"/></svg><span>7-Day Launch Simulator</span></a>
+      <a href="#diagnostics" data-view="diagnostics"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5zM8 11l3 3 5-5"/></svg><span>Google &amp; MS Compliance Shield</span></a>
+      <a href="#agency-tools" data-view="agency-tools"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v14H3zM8 6V3h8v3M3 11q9 4 18 0M12 12v3"/></svg><span>Agency Multi-Client HQ</span></a>
+      <a href="#export" data-view="export"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3h8v8M21 3 10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span>Export &amp; Platform Router</span></a>
+      <a href="#settings" data-view="settings"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"/></svg><span>Settings &amp; Suppression</span></a>
+    </nav>
+    <div class="rail-bottom">
+      <span class="eyebrow">Active workspace</span>
+      <strong id="active-client">Unsaved workspace</strong>
+      <div id="row-total">No CSV loaded</div>
+      <a href="/"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6"/></svg> Back to overview</a>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="workspace-main">
+    <header class="toolbar">
+      <button type="button" class="icon-button mobile" id="open-nav" aria-expanded="false" aria-controls="sidebar" aria-label="Open navigation"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <fieldset class="mode-picker">
+        <legend class="visually-hidden">Workspace mode</legend>
+        <label><input type="radio" name="workspace-mode" value="guided" checked><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5zM8 11l3 3 5-5"/></svg>Guided Safety Mode</label>
+        <label><input type="radio" name="workspace-mode" value="pro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5l7 7-7 7M12 19h8"/></svg>Pro GTM Mode</label>
+      </fieldset>
+      <div class="toolbar-info">
+        <output id="readiness" title="Ready rows divided by all audited rows"><span class="readiness-meter" aria-hidden="true"></span>Launch Readiness: <b id="readiness-value">0%</b></output>
+        <button id="roi-open" title="Lifetime ROI &amp; Protection Counter" aria-haspopup="dialog">Lifetime ROI</button>
+        <button class="ruleset" id="changelog-open" title="Deliverability Changelog" aria-label="Deliverability Changelog" aria-haspopup="dialog">Ruleset: Updated Dec 2026</button>
+      </div>
+    </header>
+    <main id="workspace" tabindex="-1">
+      <p class="status error" id="pacing-hold" role="alert" hidden>Campaign exports and approvals are paused. <a href="#diagnostics">Review the observed bounce rate →</a></p>
+      <p class="status error" id="storage-warning" role="alert" hidden></p>
+      <p class="status error" id="suppression-warning" role="alert" hidden>Exports paused. <a href="#settings">Review your suppression lists →</a></p>
+      <section id="audit" class="tool-view" data-panel="audit" aria-labelledby="audit-title">
+        <div class="view-heading">
+          <h1 id="audit-title" tabindex="-1">CSV Hygiene &amp; Auto-Mapper</h1>
+          <p class="guide">Import a list, check the detected fields, then work through flagged rows.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
+        </div>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <div class="steps" aria-label="Audit progress">
+          <span>1 &nbsp; Import CSV</span><span>2 &nbsp; Check mapping</span><span>3 &nbsp; Review results</span>
+        </div>
+        <div class="drop" id="drop">
+          <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg><h3>Drop your lead CSV here</h3><p>Import an Apollo or Prospeo export, or map your own columns. Up to 50,000 rows.</p>
+          <div class="actions"><button class="button primary" type="button" id="choose">Choose CSV</button><button class="button secondary" type="button" id="sample">Load Sample CSV</button><button class="button secondary" type="button" id="clear-csv" data-imported hidden>Clear CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+        </div>
+        <p id="status" class="status" role="status" hidden></p>
+        <div id="results" hidden>
+          <div class="engine-strip"><strong id="schema-label"></strong><span id="hygiene-stats"></span></div>
+          <details class="fold" id="mapping-fold" open>
+            <summary id="mapping-title">Field Mapping <span id="mapping-count"></span></summary>
+            <div class="fold-content">
+              <div class="panel-heading"><p>Choose the source column for each audit field.</p></div>
+              <div class="mapping" id="mapping"></div>
+              <p class="fine">Apollo Decay &amp; Ghost-Domain Guard uses status, verification date and optional MX evidence. A blank signal means unknown. Check recipient DNS in Compliance Shield.</p>
+              <p class="fine">Zero-Credit Clay Alternative · Local cleanup removes emoji, legal suffixes and company-profile links. Review fallback variables in the campaign dry run.</p>
+            </div>
+          </details>
+        </div>
+        <section class="workspace" id="guided" aria-label="Guided campaign check">
+          <div data-empty class="panel-heading"><h3 id="guided-title">Practice with a sample</h3><p>Choose a common issue to see how to fix it.</p></div>
+          <div class="scenarios" data-empty><button class="button secondary" type="button" data-scenario="suppression"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5zM8 11l3 3 5-5"/></svg><span>Opt-outs returned after a merge</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button><button class="button secondary" type="button" data-scenario="template"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16q1 0 1 1v15q0 1-1 1H4q-1 0-1-1v-15q0-1 1-1ZM3 9h18M3 15h18M10 9v11"/></svg><span>A Clay variable broke</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button><button class="button secondary" type="button" data-scenario="evidence"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8l10 6 10-6M13 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6M19 1v6m-3-3h6"/></svg><span>An AI opener lost its source</span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button></div>
           <p id="scenario-note" class="status" role="status"></p>
           <div id="guided-step" class="tool-panel" hidden>
             <p id="guided-message" role="status"></p>
             <div class="inline-actions"><button id="guided-fix" class="button primary" type="button">Fix this row</button><button id="guided-next" class="button secondary" type="button">Next issue</button><button id="guided-undo" class="button secondary" type="button">Undo last fix</button></div>
           </div>
         </section>
-        <section id="agency" aria-labelledby="agency-title" hidden>
-          <div class="panel-heading"><h3 id="agency-title">Client Workspaces</h3><p>Profiles save settings and blocklists in this browser. Exported profiles contain settings only.</p></div>
+        <div data-imported hidden>
+          <details class="fold" id="summary-fold" open>
+            <summary id="summary-title">Audit Summary <span id="segment-count"></span></summary>
+            <div class="fold-content">
+              <div class="panel-heading"><p>Ready means passed pre-flight checks. DNS and evidence flags do not establish individual mailbox validity or confirm a source claim.</p></div>
+              <dl class="metrics" id="metrics"></dl>
+              <div class="estimate">
+                <label class="field-label" for="credits">Estimated Clay credits per row</label><input type="number" step="any" min="0" value="3" id="credits">
+                <p id="estimate" role="status"></p>
+              </div>
+              <button class="button secondary" type="button" id="copy-summary">Copy Audit Summary</button>
+              <p class="status" id="summary-status" role="status" hidden></p>
+              <div class="roi-banner"><div><p class="eyebrow">CLAY COST ESTIMATE</p><h4>Enrichment avoidance &amp; modeled ROI</h4><p id="roi-result" role="status"></p></div><div class="roi-inputs"><label>Value per credit (USD)<input id="roi-credit" type="number" min="0" step="any" value="0.01"></label><label>Audit cost (USD)<input id="roi-cost" type="number" min="0" step="any" value="0"></label></div></div><textarea id="summary-copy" aria-label="Audit summary" rows="6" readonly hidden></textarea>
+            </div>
+          </details>
+          <section class="audit-panel" aria-labelledby="preview-title">
+            <div class="preview-heading"><div><h3 id="preview-title">Lead preview</h3><p id="preview-count"></p></div><label class="filter">Status <select id="filter"><option value="All">All statuses</option><option value="Ready">Ready · Passed pre-flight checks</option><option value="Manual Review">Manual Review</option><option value="Excluded">Excluded</option></select></label></div>
+            <a href="#diagnostics">Check MX and providers →</a>
+            <div class="table-wrap" id="table-wrap" tabindex="0" aria-label="Audited leads table"><table><thead><tr><th scope="col">Status</th><th scope="col">Mailbox risk</th><th scope="col">Email</th><th scope="col">First Name</th><th scope="col">Last Name</th><th scope="col">Company Name</th><th scope="col">Website / Domain</th><th scope="col">LinkedIn URL</th><th scope="col">Opener / Evidence</th><th scope="col">MX / Provider</th><th scope="col">Reason</th></tr></thead><tbody id="table-body"></tbody></table></div>
+            <div class="pagination"><button class="button secondary" type="button" id="previous">Previous</button><button class="button secondary" type="button" id="next">Next</button></div>
+          </section>
+          <div class="inline-actions"><a class="button secondary" href="#signal">Check openers →</a><a class="button primary" href="#export">Review exports →</a></div>
+        </div>
+        <p class="fine safety-note"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg> CSV processing stays in this browser. DNS checks share only the domains you choose to verify.</p>
+      </section>
+      <section id="signal-pane" class="tool-view" data-panel="signal" aria-labelledby="signal-title" hidden>
+        <div class="view-heading">
+          <h1 id="signal-title" tabindex="-1">AI Signal &amp; Opener Guard</h1>
+          <p class="guide">Review missing evidence and broken variables, then preview your template with Ready leads.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
+        </div>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <div class="file-note" data-empty><a href="#audit">Import a CSV or try the sample →</a></div>
+        <div data-imported hidden>
+          <section class="workspace">
+            <div class="tool-title"><h3>Opener evidence</h3><output id="opener-count" class="score-pill"></output></div>
+            <p id="opener-message"></p>
+            <div class="inline-actions"><label class="filter">Inspect opener <select id="opener-select"></select></label><button id="open-prev">Previous</button><button id="open-next">Next</button><span id="opener-score" class="score-pill"></span>
+              <button id="inspect-opener" class="button secondary">Preview in analyzer</button></div>
+            <p class="fine" id="opener-detail"></p>
+            <div class="inline-actions"><button type="button" id="neutral-fix" class="button secondary" hidden>Use a neutral opener</button><button type="button" class="button secondary" id="undo-fix" disabled>Undo last fix</button><a href="#audit">Review mapping →</a></div>
+          </section>
+          <section class="audit-panel" aria-labelledby="dry-title">
+            <div class="panel-heading"><h3 id="dry-title">Campaign Dry Run</h3><p>Preview actual Ready rows with your template. Use {{firstName|there}} for a fallback. Missing values and empty fallbacks are flagged.</p></div>
+            <label class="field-label" for="dry-template">Email template</label><textarea id="dry-template" rows="5" maxlength="10000" placeholder="Hi {{first_name}},&#10;&#10;{{opener}}"></textarea>
+            <div class="inline-actions"><button id="run-dry" class="button secondary" type="button">Run on Ready rows</button><button id="dry-prev" class="button secondary" type="button" disabled>Previous example</button><button id="dry-next" class="button secondary" type="button" disabled>Next example</button></div>
+            <p id="dry-status" class="status" role="status" hidden></p>
+            <p id="dry-detail" class="fine" hidden></p><pre id="dry-output" class="dry-output" hidden></pre>
+          </section>
+        </div>
+        <section class="workspace tool-card">
+          <div class="tool-title"><h3>Spam Risk Score</h3><output class="score-pill" id="copy-risk" aria-live="polite">— / 10</output></div>
+          <div class="analyzer-grid"><div class="copy-editor">
+          <label for="snippet-subject">Subject</label><input id="snippet-subject" maxlength="160" placeholder="Quick question about your team">
+          <label for="shield-copy">Campaign email</label>
+          <textarea id="shield-copy" rows="7" maxlength="10000" placeholder="Paste a populated email or try the example."></textarea>
+          <div class="inline-actions"><button class="button secondary" id="shield-sample" type="button">Use example</button><button class="button secondary" id="spin-build" type="button">1-Click Safe Spintax Generator</button></div>
+          <p class="fine" id="copy-stats" role="status">Aim for under 90 words. Highlighted phrases carry risk points.</p>
+          <pre class="copy-highlight" id="copy-highlight" aria-label="Highlighted email" hidden></pre>
+          </div>
+          <div class="phone-preview">
+            <div class="phone-top"><strong>9:41</strong><span>Gmail · iPhone</span></div>
+            <div class="phone-row"><b aria-hidden="true">C</b><div><strong>Campaign preview</strong><strong id="snippet-title">No subject</strong><p id="snippet-body">Your message preview appears here.</p></div></div>
+            <output class="fine" id="plain-score"></output>
+          </div></div>
+          <div id="spin-result" class="tool-panel" hidden>
+            <label for="spin-output">Instantly / Smartlead · review variable names before use</label><textarea id="spin-output" rows="4" readonly></textarea>
+            <p class="fine" id="spin-status"></p><button class="button secondary" id="spin-copy" type="button">Copy Spintax</button>
+          </div>
+        </section>
+      </section>
+      <section id="launch-pane" class="tool-view" data-panel="launch" aria-labelledby="launch-title" hidden>
+        <div class="view-heading">
+          <h1 id="launch-title" tabindex="-1">7-Day Launch Simulator</h1>
+          <p class="guide">Check sending capacity and compare your daily volume with the warmup guidance.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
+        </div>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <div class="file-note" data-empty><a href="#audit">Import a CSV or try the sample →</a></div>
+        <section class="audit-panel" data-imported hidden aria-labelledby="planner-title">
+          <div class="panel-heading"><h3 id="planner-title">Campaign Planner</h3><p id="planner-ready"></p></div>
+          <div class="planner-inputs">
+            <label>Sending mailboxes<input id="mailboxes" type="number" min="1" max="50000" step="1" value="1" required></label>
+            <label>Daily emails per mailbox<input id="daily-limit" type="number" min="1" max="50000" step="1" value="25" required></label>
+            <label>Total steps (including first email)<input id="steps" type="number" min="1" max="50" step="1" value="3" required></label>
+          </div>
+          <p class="planner-result" id="planner-result" role="status"></p>
+          <ol id="launch-week" aria-label="First seven business days"></ol>
+          <p class="fine">Estimated sends spread evenly over the planned business days, including follow-ups.</p>
+          <p id="planner-warning" class="fine" hidden>Review daily volume for new inboxes. Higher volume can increase bounce and spam risk.</p>
+          <div class="simulation">
+            <div class="tool-title"><h3>Inbox placement &amp; domain reputation</h3><span class="score-pill">Scenario · first touches</span></div>
+            <div class="sim-controls">
+              <label>Raw emails / day<input id="sim-raw" type="number" value="50" min="1" max="50000" step="1" required></label>
+              <label>Catch-all bounce assumption (%)<input type="number" min="0" max="100" step="0.1" value="12" id="sim-catch" required></label>
+              <button id="simulate" class="button primary">Simulate 7-Day Launch</button>
+            </div>
+            <p id="simulation-note" role="status"></p>
+            <div id="simulation-results" hidden>
+              <div class="legend"><span>Raw Uncleaned List</span><span>CyberLead Cleaned &amp; Paced List</span></div>
+              <div id="charts"></div>
+              <div class="table-wrap" tabindex="0" aria-label="Seven-day comparison">
+                <table class="comparison"><thead><tr><th>Day</th><th>List</th><th>Sends</th><th>Bounce</th><th>Inbox</th><th>Reputation</th><th>Guard</th></tr></thead><tbody id="sim-days"></tbody></table>
+              </div>
+            </div>
+            <p class="fine">Illustrative first-touch model using CSV order and cumulative risk. Clean sends use the lower of campaign and warmup capacity. Flat lines after the list runs out carry forward the last estimate. Actual provider throttling is unobservable here.</p>
+          </div>
+          <p class="fine">The estimate uses shared capacity for first touches and follow-ups, with at most one email per lead per business day. Longer follow-up gaps and holidays can extend the schedule. Warmup is configured separately from campaign sending limits.</p>
+        </section>
+        <section class="workspace tool-card">
+          <div class="tool-title"><h3>Warmup Readiness</h3></div>
+          <div class="workspace-fields">
+            <label>Active warmup days<input id="warm-active" type="number" min="0" max="3650" value="14" step="1"></label>
+            <label>Consecutive days paused<input id="warm-pause" type="number" min="0" max="3650" value="0" step="1"></label>
+            <label>Last stable campaign emails/day<input id="warm-last" type="number" min="0" max="1000" value="10" step="1"></label>
+            <label>Target campaign emails/day<input id="warm-target" type="number" min="1" max="1000" value="25" step="1"></label>
+            <label>Observed bounce rate (%)<input id="warm-bounce" type="number" min="0" max="100" placeholder="Not measured" step="0.01"></label>
+          </div>
+          <p id="warm-result" class="planner-result" role="status"></p>
+          <p class="fine">Conservative pilot guidance per mailbox. Configure warmup traffic separately in your sending platform.</p>
+        </section>
+      </section>
+      <section id="diagnostic-pane" class="tool-view" data-panel="diagnostics" aria-labelledby="diagnostic-title" hidden>
+        <div class="view-heading">
+          <h1 id="diagnostic-title" tabindex="-1">Google &amp; MS Compliance Shield</h1>
+          <p class="guide">Check your sending domain and review message risks before running seed tests.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
+        </div>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <div class="diagnostic-layout">
+          <div class="workspace tool-card">
+            <div class="panel-heading"><h2 id="dns-title">Domain Deliverability Check</h2><p>Inspect the public MX, SPF and DMARC records for your sending domain. This check sends the domain to Cloudflare DNS.</p></div>
+            <form id="dns-form"><label class="field-label" for="dns-domain">Sending domain</label><div class="inline-actions"><input id="dns-domain" required maxlength="253" placeholder="example.com"><button id="check-dns" class="button secondary" type="submit">Check DNS records</button></div></form>
+            <dl class="dns-results" id="dns-results" aria-live="polite"></dl>
+            <p id="dns-status" class="status" role="status" hidden></p>
+          </div>
+          <section class="workspace tool-card">
+            <div class="tool-title"><h3>Strict bounce guard</h3><output id="bounce-state" class="score-pill"></output></div>
+            <label>Observed bounce rate (%)<input id="shield-bounce" type="number" min="0" max="100" step="0.01" placeholder="Not measured"></label>
+            <p class="fine">At 2% or higher, pause campaign exports. Quarantine and review files stay available. Enter measured results from your sender.</p>
+            <div id="esp-breakdown" class="route-grid"></div>
+            <p class="fine" id="esp-note"></p>
+            <h3>Lead MX &amp; ESP</h3>
+            <div class="file-note" data-empty><a href="#audit">Import a CSV or try the sample →</a></div>
+            <div data-imported hidden>
+              <div class="inline-actions"><button class="button secondary" id="verify-mx" type="button">Verify MX &amp; Detect ESP</button><button class="button secondary" id="cancel-mx" type="button" hidden>Cancel MX check</button></div>
+              <p class="fine">MX verification sends unique email domains to Cloudflare when you start it. Providers are inferred from inbound MX hosts.</p>
+              <p id="mx-status" class="status" role="status" hidden></p>
+              <a href="#audit">View lead results →</a>
+            </div>
+          </section>
+          <section class="workspace tool-card">
+            <div class="tool-title"><h3>Inbox placement outlook</h3></div>
+            <p class="fine">Estimate from copy, public DNS and your own seed observations. Provider filters and reputation are not measured here.</p>
+            <dl class="outlook" id="placement-outlook" aria-live="polite"></dl>
+            <div class="inline-actions"><a href="#signal">Check email copy →</a><a href="#launch">Review warmup →</a></div>
+            <div class="tool-title approval"><h3>Launch Approval</h3><output class="status-badge manual-review" id="launch-approval">Pending</output></div>
+            <ul id="launch-checks" class="launch-checks"></ul>
+            <p class="fine">This is a pre-flight checklist. Use the exact sender, subject, message and sending platform for each test.</p>
+          </section>
+          <section class="workspace tool-card">
+            <div class="tool-title"><h3>Live Seed-Test</h3></div>
+            <p class="fine">Send a test from your campaign platform to inboxes you control. Record where each provider places the message.</p>
+            <div class="seed-inputs">
+              <label>Gmail<select id="seed-google"><option value="">Not tested</option><option value="inbox">Inbox</option><option value="spam">Spam</option><option value="missing">Not received</option></select></label>
+              <label>Outlook<select id="seed-microsoft"><option value="">Not tested</option><option value="inbox">Inbox</option><option value="spam">Spam</option><option value="missing">Not received</option></select></label>
+              <label>Yandex<select id="seed-yandex"><option value="">Not tested</option><option value="inbox">Inbox</option><option value="spam">Spam</option><option value="missing">Not received</option></select></label>
+            </div>
+            <p class="fine" id="seed-note" role="status"></p>
+            <output id="seed-count" class="score-pill"></output>
+          </section>
+        </div>
+      </section>
+      <section id="agency-pane" class="tool-view" data-panel="agency-tools" aria-labelledby="agency-tools-title" hidden>
+        <div class="view-heading">
+          <h1 id="agency-tools-title" tabindex="-1">Agency Multi-Client HQ</h1>
+          <p class="guide">Choose a client before importing leads. Switching workspaces clears the current CSV.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
+        </div>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <section class="workspace"><div class="tool-title"><h3>Lifetime ROI &amp; Protection Counter</h3><button data-lifetime>View math</button></div>
+          <div class="lifetime-grid" id="lifetime"></div><p class="fine">Browser totals across clients. Samples are excluded. Values reflect audit signals and estimated enrichment costs.</p>
+        </section>
+        <section class="workspace" id="agency" aria-labelledby="agency-title">
+          <div class="panel-heading"><h3 id="agency-title">Client Workspaces <small id="profile-count"></small></h3><p>Profiles save settings and blocklists in this browser. Exported profiles contain settings only.</p></div>
           <div class="workspace-fields"><label>Saved workspace<select id="profiles"><option value="">Unsaved workspace</option></select></label><label>Workspace name<input id="profile-name" maxlength="80" placeholder="Client or campaign name"></label></div>
           <div class="inline-actions"><button id="save-profile" class="button primary" type="button">Save workspace</button><button id="run-again" class="button secondary" type="button">Run again with new CSV</button><button id="export-profile" class="button secondary" type="button">Export JSON profile</button><label for="import-profile" class="button secondary file-button">Import JSON profile</label><input id="import-profile" class="visually-hidden" type="file" accept=".json,application/json"></div>
           <p id="profile-status" class="status" role="status" hidden></p>
@@ -39,49 +288,39 @@
           <button id="review-sample" class="button secondary workspace-action" type="button" disabled>Build a review sample</button>
           <p id="sample-status" class="status" role="status" hidden></p>
         </section>
-        <div class="drop" id="drop">
-          <span class="upload-icon" aria-hidden="true">↑</span><h3>Drop your lead CSV here</h3><p>Import an Apollo or Prospeo export, or map your own columns.</p>
-          <div class="actions"><button class="button primary" type="button" id="choose">Choose CSV</button><button class="button secondary" type="button" id="sample">Load Sample Prospeo CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+        <section class="workspace tool-card">
+          <div class="tool-title"><h3>White-Label Pre-Flight Report</h3><output id="agency-score" class="score-pill">— / 100</output></div>
+          <p class="fine">The readiness score is the percentage of uploaded rows that passed the audit. The report contains counts and reasons without contact details.</p>
+          <div class="workspace-fields"><label>Agency name<input id="agency-brand" maxlength="80" placeholder="Your agency"></label><label>Agency logo<input id="agency-logo" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
+          <div class="inline-actions"><button id="report-download" type="button" class="button secondary" disabled>Download White-Label Audit Report</button><button id="report-print" type="button" class="button secondary" disabled>Print / Save PDF</button></div>
+          <p class="fine" id="report-status" role="status"></p>
+        </section>
+        <section class="workspace">
+          <div class="tool-title"><h3>Client Safe-Proof</h3><button class="button primary" id="proof-build" disabled>Generate Client Safe-Proof Preview</button></div>
+          <p class="fine">Share masked examples and the active export segment. Domains and job categories remain visible. Clients return a local approval receipt manually.</p>
+          <div id="proof-preview" hidden><pre class="proof-card" id="proof-text"></pre>
+            <button id="proof-save">Download approval HTML</button></div>
+        </section>
+        <a href="#settings">Manage agency-wide suppression →</a>
+      </section>
+      <section id="export-pane" class="tool-view" data-panel="export" aria-labelledby="router-title" hidden>
+        <div class="view-heading">
+          <h1 id="router-title" tabindex="-1">Export &amp; Platform Router</h1>
+          <p class="guide">Select a destination, confirm the Ready count and check your export before launch.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
         </div>
-        <p id="status" class="status" role="status" hidden></p>
-        <div id="results" hidden>
-          <section class="audit-panel" aria-labelledby="mapping-title">
-            <div class="panel-heading"><h3 id="mapping-title">Field Mapping</h3><p>Choose the source column for each audit field.</p></div>
-            <div class="mapping" id="mapping"></div>
-            <fieldset class="rules"><legend>Audit rules</legend><label><input type="checkbox" id="normalize" checked> Normalize domains</label><label><input type="checkbox" id="require-linkedin"> Require LinkedIn URL</label><label><input type="checkbox" id="require-website"> Require Company Website</label><label><input type="checkbox" id="clean-first"> Clean first names (Title Case)</label><label><input type="checkbox" id="clean-company" checked> Strip legal company suffixes</label><label>Max contacts per company <select id="contact-cap"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="0">Unlimited</option></select></label></fieldset>
-            <p class="fine">Deliverability Typo Guard and Role Guard are always on. Map your provider’s Email Verification Status column to review reported catch-all results. It checks known disposable email providers and likely domain typos such as .con, gmial, yaho, and outlok.</p>
-          </section>
-          <section class="audit-panel" aria-labelledby="suppression-title">
-            <div class="panel-heading"><h3 id="suppression-title">Suppression List (Do-Not-Contact)</h3><p>Paste opt-outs or upload a separate blocklist CSV for contacts already reached. Matches exact email addresses or domains and applies to every campaign export.</p></div>
-            <label class="field-label" for="suppression-text">Emails and domains, separated by commas or newlines</label>
-            <textarea id="suppression-text" rows="3" placeholder="contact@example.com&#10;example.org"></textarea>
-            <div class="inline-actions"><label class="button secondary file-button" for="suppression-file">Upload CSV / TXT</label><input id="suppression-file" class="visually-hidden" type="file" accept=".csv,.txt,text/csv,text/plain"><button class="button secondary" id="clear-suppression" type="button" hidden>Remove uploaded list</button></div>
-            <p id="suppression-status" class="fine" role="status"></p>
-          </section>
-          <section class="audit-panel" aria-labelledby="summary-title">
-            <div class="panel-heading"><h3 id="summary-title">Audit Summary</h3><p>Ready means passed pre-flight checks. DNS and evidence flags do not establish individual mailbox validity or confirm a source claim.</p></div>
-            <dl class="metrics" id="metrics"></dl>
-            <div class="estimate">
-              <label class="field-label" for="credits">Estimated Clay credits per row</label><input type="number" step="any" min="0" value="3" id="credits">
-              <p id="estimate" role="status"></p>
-            </div>
-            <button class="button secondary" type="button" id="copy-summary">Copy Audit Summary</button>
-            <p class="status" id="summary-status" role="status" hidden></p>
-            <div class="roi-banner"><div><p class="eyebrow">CLAY COST ESTIMATE</p><h4>Enrichment avoidance &amp; modeled ROI</h4><p id="roi-result" role="status"></p></div><div class="roi-inputs"><label>Value per credit (USD)<input id="roi-credit" type="number" min="0" step="any" value="0.01"></label><label>Audit cost (USD)<input id="roi-cost" type="number" min="0" step="any" value="0"></label></div></div><textarea id="summary-copy" aria-label="Audit summary" rows="6" readonly hidden></textarea>
-          </section>
-          <section class="audit-panel" aria-labelledby="preview-title">
-            <div class="preview-heading"><div><h3 id="preview-title">Lead preview</h3><p id="preview-count"></p></div><label class="filter">Status <select id="filter"><option value="All">All statuses</option><option value="Ready">Ready · Passed pre-flight checks</option><option value="Manual Review">Manual Review</option><option value="Excluded">Excluded</option></select></label></div>
-            <div class="inline-actions"><button class="button secondary" id="verify-mx" type="button">Verify MX &amp; Detect ESP</button><button class="button secondary" id="cancel-mx" type="button" hidden>Cancel MX check</button><label class="filter" for="provider-filter">Export provider <select id="provider-filter"><option value="">All Ready rows</option><option>Google Workspace</option><option>Microsoft 365</option><option>Custom/Gateway</option></select></label></div>
-            <p class="fine">MX verification sends unique email domains to Cloudflare when you start it. Providers are inferred from inbound MX hosts.</p>
-            <p id="mx-status" class="status" role="status" hidden></p>
-            <div class="table-wrap" id="table-wrap" tabindex="0" aria-label="Audited leads table"><table><thead><tr><th scope="col">Status</th><th scope="col">Email</th><th scope="col">First Name</th><th scope="col">Last Name</th><th scope="col">Company Name</th><th scope="col">Website / Domain</th><th scope="col">LinkedIn URL</th><th scope="col">Opener / Evidence</th><th scope="col">MX / Provider</th><th scope="col">Reason</th></tr></thead><tbody id="table-body"></tbody></table></div>
-            <div class="pagination"><button class="button secondary" type="button" id="previous">Previous</button><button class="button secondary" type="button" id="next">Next</button></div>
-          </section>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <div class="file-note" data-empty><a href="#audit">Import a CSV or try the sample →</a></div>
+        <div data-imported hidden>
+          <div class="workspace router-filter"><strong id="export-count"></strong><label class="filter" for="provider-filter">Export provider <select id="provider-filter"><option value="">All Ready rows</option><option>Google Workspace</option><option>Microsoft 365 / EOP</option><option>Other</option></select></label></div>
           <section class="audit-panel" aria-labelledby="export-title">
             <div class="panel-heading"><h3 id="export-title">Export audited records</h3><p>Campaign exports contain only Ready rows. Confirm field mapping in the destination importer.</p></div>
-            <label class="filter platform-picker" for="platform">Campaign platform <select id="platform"><option value="instantly">Instantly</option><option value="smartlead">Smartlead</option><option value="lemlist">Lemlist</option><option value="universal">Universal CSV</option></select></label>
+            <label class="filter platform-picker" for="platform">Campaign platform <select id="platform"><option value="instantly">Instantly</option><option value="smartlead">Smartlead</option><option value="lemlist">Lemlist</option><option value="reply">Reply.io</option><option value="woodpecker">Woodpecker</option><option value="heyreach">HeyReach</option><option value="expandi">Expandi</option><option value="universal">Universal CSV</option></select></label>
             <label class="check"><input type="checkbox" id="company-only" checked> Include company-only records from Manual Review in the Clay CSV</label>
             <div class="export-actions"><button class="button secondary" type="button" data-export="clay">Export for Clay (Enrichment CSV)</button><button class="button secondary" type="button" id="claygent-toggle" aria-controls="claygent" aria-expanded="false">Build my Claygent prompt</button><button class="button primary" type="button" data-export="instantly">Export for Instantly (Campaign Ready CSV)</button><button class="button secondary" type="button" data-export="review">Export Manual Review CSV</button><button class="button secondary" id="launch-pack" type="button">Download Client Launch Pack</button></div>
+            <div class="inline-actions"><button data-route="Google Workspace">Google-only CSV</button><button data-route="Microsoft 365 / EOP">Microsoft-only CSV</button>
+              <button data-export="quarantine">Catch-All / Role-Based Quarantine CSV</button><button id="local-json">Download Ready JSON</button></div>
+            <p id="route-note" class="fine"></p>
             <p class="status" id="integrity" role="status"></p>
             <div class="tool-panel" id="claygent" hidden>
               <h3>ICP Fit Research</h3>
@@ -92,114 +331,126 @@
               <p class="status" id="claygent-status" role="status" hidden></p>
             </div>
           </section>
-          <section class="audit-panel" aria-labelledby="planner-title">
-            <div class="panel-heading"><h3 id="planner-title">Campaign Planner</h3><p id="planner-ready"></p></div>
-            <div class="planner-inputs">
-              <label>Sending mailboxes<input id="mailboxes" type="number" min="1" max="50000" step="1" value="1" required></label>
-              <label>Daily emails per mailbox<input id="daily-limit" type="number" min="1" max="50000" step="1" value="25" required></label>
-              <label>Total steps (including first email)<input id="steps" type="number" min="1" max="50" step="1" value="3" required></label>
+          <section class="workspace">
+            <div class="tool-title"><h3>CyberLead Flight Pass</h3><span class="score-pill">Local verification</span></div>
+            <div class="flight-grid">
+              <pre id="flight-text" class="proof-card"></pre>
+              <div class="flight-actions">
+                <button id="pass-copy" class="button primary">Copy Slack/TG Verification Card</button>
+                <button id="pass-png">Download PNG Pass</button><button id="pass-html">Download HTML Pass</button>
+                <p class="fine">Flight Score = routed rows ÷ all imported rows. The seal describes a local pre-flight check. Delivery and client approval are separate.</p>
+                <p class="status" id="pass-status" role="status"></p><textarea id="pass-fallback" aria-label="Verification card" readonly hidden></textarea>
+              </div>
             </div>
-            <p class="planner-result" id="planner-result" role="status"></p>
-            <p id="planner-warning" class="fine" hidden>Review daily volume for new inboxes. Higher volume can increase bounce and spam risk.</p>
-            <p class="fine">The estimate uses shared capacity for first touches and follow-ups, with at most one email per lead per business day. Longer follow-up gaps and holidays can extend the schedule. Warmup is configured separately from campaign sending limits.</p>
-          </section>
-          <section class="audit-panel" aria-labelledby="dry-title">
-            <div class="panel-heading"><h3 id="dry-title">Campaign Dry Run</h3><p>Preview actual Ready rows with your template. Aim for under 90 words. Flagged copy is a review cue.</p></div>
-            <label class="field-label" for="dry-template">Email template</label><textarea id="dry-template" rows="5" maxlength="10000" placeholder="Hi {{first_name}},&#10;&#10;{{opener}}"></textarea>
-            <div class="inline-actions"><button id="run-dry" class="button secondary" type="button">Run on Ready rows</button><button id="dry-prev" class="button secondary" type="button" disabled>Previous example</button><button id="dry-next" class="button secondary" type="button" disabled>Next example</button></div>
-            <p id="dry-status" class="status" role="status" hidden></p>
-            <p id="dry-detail" class="fine" hidden></p><pre id="dry-output" class="dry-output" hidden></pre>
           </section>
         </div>
-      </div>
-    </section>
-    <section class="shell cleaner dns-section" aria-labelledby="dns-title">
-      <div class="workspace">
-        <div class="panel-heading"><h2 id="dns-title">Domain Deliverability Check</h2><p>Inspect the public MX, SPF and DMARC records for your sending domain. This check sends the domain to Cloudflare DNS.</p></div>
-        <form id="dns-form"><label class="field-label" for="dns-domain">Sending domain</label><div class="inline-actions"><input id="dns-domain" required maxlength="253" placeholder="example.com"><button id="check-dns" class="button secondary" type="submit">Check DNS records</button></div></form>
-        <dl class="dns-results" id="dns-results" aria-live="polite"></dl>
-        <p id="dns-status" class="status" role="status" hidden></p>
-      </div>
-    </section>
-</div><section id="diagnostic-pane" class="tool-view" aria-labelledby="diagnostic-title" hidden>
-  <header class="view-heading"><p class="eyebrow">DELIVERABILITY</p><h2 id="diagnostic-title">Inbox Placement &amp; Spam Diagnostic</h2><p>Review copy and sending limits, then test the exact email in real inboxes.</p></header>
-  <div class="diagnostic-layout">
-    <section class="workspace tool-card">
-      <div class="tool-title"><h3>Spam Trigger Analyzer</h3><output class="score-pill" id="copy-risk" aria-live="polite">— / 10</output></div>
-      <label for="shield-copy">Campaign email</label>
-      <textarea id="shield-copy" rows="7" maxlength="10000" placeholder="Paste a populated email or try the example."></textarea>
-      <div class="inline-actions"><button class="button secondary" id="shield-sample" type="button">Use example</button><button class="button secondary" id="spin-build" type="button">Generate Spintax</button></div>
-      <p class="fine" id="copy-stats" role="status">Aim for under 90 words. Highlighted phrases carry risk points.</p>
-      <pre class="copy-highlight" id="copy-highlight" aria-label="Highlighted email" hidden></pre>
-      <div id="spin-result" class="tool-panel" hidden>
-        <label for="spin-output">Spintax variations</label><textarea id="spin-output" rows="4" readonly></textarea>
-        <p class="fine" id="spin-status"></p><button class="button secondary" id="spin-copy" type="button">Copy Spintax</button>
-      </div>
-    </section>
-    <section class="workspace tool-card">
-      <div class="tool-title"><h3>Inbox placement outlook</h3></div>
-      <p class="fine">Estimate from copy, public DNS and your own seed observations. Provider filters and reputation are not measured here.</p>
-      <dl class="outlook" id="placement-outlook" aria-live="polite"></dl>
-      <div class="tool-title approval"><h3>Launch Approval</h3><output class="status-badge manual-review" id="launch-approval">Pending</output></div>
-      <ul id="launch-checks" class="launch-checks"></ul>
-      <p class="fine">This is a pre-flight checklist. Use the exact sender, subject, message and sending platform for each test.</p>
-    </section>
-    <section class="workspace tool-card">
-      <div class="tool-title"><h3>Warmup Readiness</h3></div>
-      <div class="workspace-fields">
-        <label>Active warmup days<input id="warm-active" type="number" min="0" max="3650" value="14" step="1"></label>
-        <label>Consecutive days paused<input id="warm-pause" type="number" min="0" max="3650" value="0" step="1"></label>
-        <label>Last stable campaign emails/day<input id="warm-last" type="number" min="0" max="1000" value="10" step="1"></label>
-        <label>Target campaign emails/day<input id="warm-target" type="number" min="1" max="1000" value="25" step="1"></label>
-        <label>Observed bounce rate (%)<input id="warm-bounce" type="number" min="0" max="100" value="0" step="0.1"></label>
-      </div>
-      <p id="warm-result" class="planner-result" role="status"></p>
-      <p class="fine">Conservative pilot guidance per mailbox. Configure warmup traffic separately in your sending platform.</p>
-    </section>
-    <section class="workspace tool-card">
-      <div class="tool-title"><h3>Live Seed-Test</h3></div>
-      <p class="fine">Send a test from your campaign platform to inboxes you control. Record where each provider places the message.</p>
-      <div class="seed-inputs">
-        <label>Gmail<select id="seed-google"><option value="">Not tested</option><option value="inbox">Inbox</option><option value="spam">Spam</option><option value="missing">Not received</option></select></label>
-        <label>Outlook<select id="seed-microsoft"><option value="">Not tested</option><option value="inbox">Inbox</option><option value="spam">Spam</option><option value="missing">Not received</option></select></label>
-        <label>Yandex<select id="seed-yandex"><option value="">Not tested</option><option value="inbox">Inbox</option><option value="spam">Spam</option><option value="missing">Not received</option></select></label>
-      </div>
-      <p class="fine" id="seed-note" role="status"></p>
-    </section>
-  </div>
-</section>
-<section id="agency-pane" class="tool-view" aria-labelledby="agency-tools-title" hidden>
-  <header class="view-heading"><p class="eyebrow">CLIENT OPERATIONS</p><h2 id="agency-tools-title">Agency tools</h2><p>Share an audit with a client and hand off approved leads to the next workflow.</p></header>
-  <div class="diagnostic-layout">
-    <section class="workspace tool-card">
-      <div class="tool-title"><h3>White-Label Pre-Flight Report</h3><output id="agency-score" class="score-pill">— / 100</output></div>
-      <p class="fine">The readiness score is the percentage of uploaded rows that passed the audit. The report contains counts and reasons without contact details.</p>
-      <div class="workspace-fields"><label>Agency name<input id="agency-brand" maxlength="80" placeholder="Your agency"></label><label>Agency logo<input id="agency-logo" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
-      <div class="inline-actions"><button id="report-download" type="button" class="button secondary" disabled>Download HTML</button><button id="report-print" type="button" class="button secondary" disabled>Print / Save PDF</button></div>
-      <p class="fine" id="report-status" role="status"></p>
-    </section>
-    <section class="workspace tool-card">
-      <div class="tool-title"><h3>Agency-wide blocklist</h3><output id="agency-block-count" class="score-pill">0</output></div>
-      <p class="fine">These entries apply across every client workspace in this browser, alongside each client’s own suppression list.</p>
-      <label for="agency-blocklist">Emails or domains</label><textarea id="agency-blocklist" rows="4" maxlength="1000000" placeholder="name@example.com&#10;example.org"></textarea>
-      <div class="inline-actions"><label class="button secondary file-button" for="agency-block-file">Import CSV / TXT</label><input class="visually-hidden" id="agency-block-file" type="file" accept=".csv,.txt,text/csv,text/plain"><button id="agency-block-save" class="button primary" type="button">Save global blocklist</button></div>
-      <p class="fine" id="agency-block-status" role="status"></p>
-    </section>
-    <section class="workspace tool-card webhook-card">
-      <div class="tool-title"><h3>Send Ready leads by webhook</h3><output id="hook-count" class="score-pill">0 Ready</output></div>
-      <p class="fine">Sends currently exportable contacts, including the selected provider segment. Endpoints and credentials stay in this form. Allow this site’s origin on your n8n receiver.</p>
-      <form id="hook-form">
-        <div class="workspace-fields">
-          <label>Destination<select id="hook-kind"><option value="n8n">n8n</option><option value="clay">Clay</option></select></label>
-          <label>HTTPS webhook URL<input id="hook-url" type="url" placeholder="https://…" maxlength="1200" required></label>
-          <label id="hook-token-label">Bearer token (optional)<input id="hook-token" type="password" autocomplete="off" maxlength="500"></label>
-          <label id="hook-relay-label" hidden>Preview relay access key (optional)<input id="hook-relay" type="password" autocomplete="off" maxlength="500"></label>
+      </section>
+      <section id="settings-pane" class="tool-view" data-panel="settings" aria-labelledby="settings-title" hidden>
+        <div class="view-heading">
+          <h1 id="settings-title" tabindex="-1">Settings &amp; Suppression</h1>
+          <p class="guide">Set audit rules and add opt-outs. Changes apply immediately to the current list.</p>
+          <p class="keys"><kbd>Alt</kbd> + <kbd>1–7</kbd> Switch tools · <kbd>Alt</kbd> + <kbd>O</kbd> Open CSV</p>
         </div>
-        <label class="transfer-confirm"><input id="hook-confirm" type="checkbox" required> I am authorized to send the selected Ready contact data to this destination.</label>
-        <div class="inline-actions"><button id="hook-send" type="submit" class="button primary" disabled>Send Ready leads</button><button id="hook-json" type="button" class="button secondary" disabled>Download JSON payload</button></div>
-        <p id="hook-status" class="status" role="status"></p>
-      </form>
-    </section>
+        <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
+        <section class="workspace">
+          <div class="tool-title"><h3>Audit preferences</h3><span class="fine" id="preferences-status" role="status"></span></div>
+          <fieldset class="rules"><legend>Audit rules</legend><label><input type="checkbox" id="normalize" checked> Normalize domains</label><label><input type="checkbox" id="require-linkedin"> Require LinkedIn URL</label><label><input type="checkbox" id="require-website"> Require Company Website</label><label><input type="checkbox" id="clean-first" checked> Clean name casing</label><label><input type="checkbox" id="clean-company" checked> Strip legal company suffixes</label><label>Max contacts per company <select id="contact-cap"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="0">Unlimited</option></select></label></fieldset>
+          <p class="fine">Deliverability Typo Guard and Role Guard are always on. Map your provider’s Email Verification Status column to review reported catch-all results. It checks known disposable email providers and likely domain typos such as .con, gmial, yaho, and outlok.</p>
+        </section>
+        <section class="workspace"><div class="tool-title"><h3>Daily pacing</h3><span id="pace-status" role="status" class="fine"></span></div>
+          <div class="planner-inputs"><label>Mailboxes<input id="pace-mailboxes" type="number" min="1" max="50000" step="1" required></label>
+          <label>Daily emails per mailbox<input id="pace-daily-limit" type="number" min="1" max="50000" step="1" required></label>
+          <label>Sequence steps<input id="pace-steps" type="number" min="1" max="50" step="1" required></label></div>
+          <p class="fine">Synced with the 7-Day Launch Simulator for this workspace. Changes apply to the model only.</p>
+        </section>
+        <p class="fine">Rules and suppression entries are stored in this browser for the active workspace. Lead files are not saved automatically.</p>
+        <div class="diagnostic-layout">
+          <section class="audit-panel" aria-labelledby="suppression-title">
+            <div class="panel-heading"><h3 id="suppression-title">Suppression List (Do-Not-Contact)</h3><p>Paste opt-outs or upload a separate blocklist CSV for contacts already reached. Matches exact email addresses or domains and applies to every campaign export.</p></div>
+            <label class="field-label" for="suppression-text">Emails and domains, separated by commas or newlines</label>
+            <textarea id="suppression-text" rows="3" placeholder="contact@example.com&#10;example.org"></textarea>
+            <div class="inline-actions"><label class="button secondary file-button" for="suppression-file">Upload CSV / TXT</label><input id="suppression-file" class="visually-hidden" type="file" accept=".csv,.txt,text/csv,text/plain"><button class="button secondary" id="clear-suppression" type="button" hidden>Remove uploaded list</button></div>
+            <p id="suppression-status" class="fine" role="status"></p>
+            <p id="list-save-status" class="fine" role="status"></p>
+            <p class="fine">Uploaded entries appear in the text box when this workspace is reopened.</p>
+          </section>
+          <section class="workspace tool-card">
+            <div class="tool-title"><h3>Agency-wide blocklist</h3><output id="agency-block-count" class="score-pill">0</output></div>
+            <p class="fine">These entries apply across every client workspace in this browser, alongside each client’s own suppression list.</p>
+            <label for="agency-blocklist">Emails or domains</label><textarea id="agency-blocklist" rows="4" maxlength="1000000" placeholder="name@example.com&#10;example.org"></textarea>
+            <div class="inline-actions"><label class="button secondary file-button" for="agency-block-file">Import CSV / TXT</label><input class="visually-hidden" id="agency-block-file" type="file" accept=".csv,.txt,text/csv,text/plain"><button id="agency-block-save" class="button primary" type="button">Save global blocklist</button></div>
+            <p class="fine" id="agency-block-status" role="status"></p>
+          </section>
+        </div>
+      </section>
+    </main>
+    <button id="ember-companion" hidden type="button" aria-label="Minimize and pause Ember Sentinel" aria-pressed="false">
+      <svg class="sentinel" viewBox="0 0 120 116" aria-hidden="true">
+        <defs>
+          <linearGradient id="armor" x2=".27" y2="1">
+            <stop stop-color="#e1c8ac"/><stop offset=".09" stop-color="#877261"/><stop offset=".33" stop-color="#4d4744"/>
+            <stop offset=".8" stop-color="#211e1d"/><stop offset="1" stop-color="#69503c"/>
+          </linearGradient>
+          <linearGradient id="visor" x2=".24" y2="1">
+            <stop stop-color="#484044"/><stop offset=".4" stop-color="#171315"/><stop offset="1" stop-color="#090a0e"/>
+          </linearGradient>
+          <linearGradient id="laptop" x2=".8" y2="1">
+            <stop stop-color="#536170"/><stop offset=".52" stop-color="#222c39"/><stop offset="1" stop-color="#171b24"/>
+          </linearGradient>
+          <radialGradient id="sun"><stop stop-color="#ffcb62"/><stop offset=".35" stop-color="#f59e0b" stop-opacity=".45"/><stop offset="1" stop-color="#ea580c" stop-opacity="0"/></radialGradient>
+          <g id="iris">
+            <circle r="14" fill="url(#sun)"/><circle r="8" stroke="#ea580c" fill="#331c09"/>
+            <circle r="6" stroke="#ffac1f" stroke-width="2" fill="none"/><circle r="3" fill="#fff3bc"/>
+            <circle cx="-3" cy="-4" r="1.6" fill="#fffaeb"/>
+          </g>
+          <g id="pod"><rect x="-7" y="-12" width="14" height="24" rx="6" fill="url(#armor)" stroke="#bd8753"/>
+            <path d="M-2 -5v9" stroke="#ffb52d" stroke-width="2" stroke-linecap="round"/></g>
+        </defs>
+        <g data-body>
+          <rect x="39" y="71" width="42" height="27" rx="10" fill="url(#armor)" stroke="#b38559"/>
+          <rect x="44" y="76" width="32" height="18" rx="6" fill="#151518"/>
+          <circle cx="60" cy="85" r="12" fill="url(#sun)"/>
+          <circle cx="60" cy="85" r="6" stroke="#ffad1b" stroke-width="1.5" fill="none"/>
+          <circle cx="60" cy="85" r="3.7" fill="#fff3bc"/>
+          <g data-helmet>
+            <path d="M78 22l4-13" stroke="#d3b795" stroke-width="3"/>
+            <circle cx="82" cy="8" r="9" fill="url(#sun)"/><circle cx="82" cy="8" r="3.6" fill="#ffc04d"/>
+            <rect x="9" y="34" width="102" height="27" rx="9" fill="url(#armor)" stroke="#d78436"/>
+            <path d="M13 42v11m94-11v11" stroke="#ffb13b" stroke-width="2" stroke-linecap="round"/>
+            <rect x="16" y="17" width="88" height="57" rx="19" fill="url(#armor)" stroke="#19191d" stroke-width="2"/>
+            <rect x="17" y="18" width="86" height="55" rx="18" stroke="#bf9671" fill="none"/>
+            <rect x="21" y="24" width="78" height="46" rx="14" fill="#151211"/>
+            <rect x="23" y="26" width="74" height="42" rx="12" fill="url(#visor)" stroke="#bc742b"/>
+            <path d="M28 40q0-10 11-10h34" fill="none" stroke="#fff" stroke-opacity=".23" stroke-linecap="round"/>
+            <g data-eyes><use href="#iris" x="44" y="45"/><use href="#iris" x="76" y="45"/></g>
+            <path d="M52 59h16" stroke="#ffb63d" stroke-width="2.8" stroke-dasharray="1.5 2"/>
+          </g>
+          <g data-hands><use href="#pod" x="26" y="84"/><use href="#pod" transform="translate(94 84) scale(-1 1)"/></g>
+        </g>
+        <g data-desk opacity="0">
+          <path d="M20 103h80l8 5-5 3H17l-5-3z" fill="#485367" stroke="#a6adc0"/>
+          <path d="M25 80q0-4 4-4h62q4 0 4 4l-4 26H29z" stroke="#f4ad4e" stroke-width="1.8" fill="url(#laptop)"/>
+          <path d="M38 84h13m-13 6h9m-9 6h15m16-12h13m-10 6h10m-14 6h14" stroke="#8594a8" stroke-width="2"/>
+          <circle cx="60" cy="91" r="14" fill="url(#sun)"/>
+          <path d="M60 83l7 4v8l-7 4-7-4v-8z" fill="#33261b" stroke="#ffcd6e" stroke-width="2"/>
+          <path data-scan d="M32 81h56" stroke="#ffcd6e" stroke-width="2"/>
+        </g>
+        <g data-check opacity="0">
+          <circle cx="94" cy="28" r="17" fill="#10b981" stroke="#0d241c" stroke-width="3"/>
+          <path d="M87 28l5 5 9-10" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"/>
+          <path d="M75 9l4 5m32 0 4-4m-22 1V4" stroke="#6ee7b7" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <svg class="ember-switch" viewBox="0 0 20 20" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 10h8"/>
+        <path fill="currentColor" d="M7 5v10l8-5z"/>
+      </svg>
+    </button>
   </div>
-</section>
-</div></main><footer><div class="shell footer-inner"><a class="site-brand" href="/"><span class="brand-ember" aria-hidden="true"></span>CyberLead<span class="brand-ai">AI</span></a><div><a href="mailto:info@cyberleadai.com">Contact</a><a href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">Case Studies / Portfolio ↗</a></div></div></footer></body></html>
+  <dialog id="details-dialog" aria-labelledby="dialog-heading">
+    <form method="dialog"><button class="close" aria-label="Close dialog">×</button></form>
+    <p class="eyebrow">CyberLead AI · v3.0</p><h2 id="dialog-heading"></h2>
+    <div id="dialog-body"></div><button id="dialog-log">Deliverability Changelog →</button>
+  </dialog>
+</body>
+</html>

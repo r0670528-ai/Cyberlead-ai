@@ -8,10 +8,18 @@
 <title>CyberLead AI · Outbound Pre-Flight</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/assets/ember.css">
-<meta name="robots" content="noindex"><link rel="stylesheet" href="/assets/mascot.css"><script defer src="/assets/mascot.js"></script><script type="module" src="/assets/home.js"></script>
+<link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="robots" content="noindex"><link rel="stylesheet" href="/assets/mascot.css"><script type="module" src="/assets/mascot.js"></script><script type="module" src="/assets/home.js"></script>
 </head>
-<body class="home-page"><header class="top site-header"><div class="shell top-inner"><a class="site-brand" href="/"><span class="brand-ember" aria-hidden="true"></span>CyberLead<span class="brand-ai">AI</span></a><nav aria-label="Main navigation"><a href="/" aria-current="page">Overview</a><a href="/auditor">Auditor</a><a class="nav-case" href="/#cases">Case Studies</a><a class="nav-price" href="/#pricing">Pricing</a></nav><a class="button secondary head-cta" href="/auditor">Open auditor ↗</a></div></header><main><section class="shell hero ember-hero"><div class="hero-copy"><p class="eyebrow"><span class="signal"></span>OUTBOUND PRE-FLIGHT AUDITOR</p><h1>Audit before <em>you launch.</em></h1><p class="hero-description">Catch suppressed contacts, broken personalization, and sending-domain issues before your next campaign.</p><div class="hero-actions"><a class="button primary" href="/auditor">Audit my CSV ↗</a><a class="button secondary" href="#interactive-demo">See a real audit example ↓</a></div><p class="fine hero-platforms">For Clay, Instantly, Smartlead and Lemlist</p></div><div id="ember-sentinel-pro">      <section class="model" aria-labelledby="ember-pro-title">
+<body class="home-page">
+<header class="top site-header"><div class="shell top-inner"><a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a><nav aria-label="Main navigation"><a href="/" aria-current="page">Overview</a><a href="/auditor">Auditor</a><a class="nav-case" href="/#cases">Case Studies</a><a class="nav-price" href="/#pricing">Pricing</a></nav><a class="button primary head-cta" href="/auditor">Open auditor ↗</a></div></header>
+<main>
+<section class="shell hero ember-hero"><div class="hero-copy">
+  <p class="eyebrow"><span class="signal"></span>OUTBOUND PRE-FLIGHT AUDITOR</p>
+  <h1 class="brand-intro"><span>CyberLead <em>AI</em></span><canvas aria-hidden="true"></canvas></h1>
+  <p class="hero-message">Audit before you launch.</p>
+  <p class="hero-description">Catch suppressed contacts, broken personalization, and sending-domain issues before your next campaign.</p><div class="hero-actions"><a class="button primary" href="/auditor">Audit my CSV ↗</a><a class="button secondary" href="#interactive-demo">See a real audit example ↓</a></div><p class="fine hero-platforms">For Clay, Instantly, Smartlead and Lemlist</p></div><div id="ember-sentinel-pro">
+<section class="model" aria-labelledby="ember-pro-title">
         <div class="model-heading"><h3 id="ember-pro-title">Ember Sentinel</h3><p>Pre-flight demo</p></div>
         <div class="stage">
           <div class="fallback" aria-hidden="true"><i class="fallback-helmet"></i></div>
@@ -20,31 +28,55 @@
           <aside class="data-card card-csv" aria-label="Lead audit example"><h4>Lead audit</h4><div class="meter" aria-hidden="true"></div><div class="check">3 rows checked <b>✓</b></div></aside>
         </div>
         <div class="controls">
+          <button class="control replay" type="button" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Replay Intro</button>
           <button class="control" type="button" data-motion disabled>Pause 3D</button>
           <button class="control" type="button" data-turn="-1" disabled>Turn left</button>
           <button class="control" type="button" data-turn="1" disabled>Turn right</button>
           <span class="motion-status" role="status">Loading 3D preview…</span>
         </div>
-</section></div></section><section class="shell product-section" aria-labelledby="feature-title"><div class="section-heading"><div><p class="eyebrow">PRE-FLIGHT TOOLKIT</p><h2 id="feature-title">Know what will ship.</h2></div><a href="/auditor" class="text-link">Explore the workspace ↗</a></div><div class="feature-grid"><article class="plan feature"><span class="feature-icon" aria-hidden="true">≡</span><h3>CSV readiness</h3><p>Map Apollo or Prospeo fields and separate Ready, Manual Review, and Excluded records.</p></article><article class="plan feature"><span class="feature-icon" aria-hidden="true">◎</span><h3>Inbox diagnostics</h3><p>Inspect MX, SPF and DMARC, review copy risks, and record real seed inbox results.</p></article><article class="plan feature"><span class="feature-icon" aria-hidden="true">↗</span><h3>Clay enrichment QA</h3><p>Estimate credit exposure, build a Claygent prompt, and compare returned records with your baseline.</p></article><article class="plan feature"><span class="feature-icon" aria-hidden="true">▤</span><h3>Agency launch controls</h3><p>Apply agency-wide opt-outs, export a branded report, and send approved data to a webhook.</p></article></div></section><section class="shell product-section" id="interactive-demo" aria-labelledby="demo-title"><div class="section-heading"><div><p class="eyebrow">INTERACTIVE EXAMPLE</p><h2 id="demo-title">Watch the audit update.</h2></div><a class="text-link" href="/auditor?sample=1">Try all 25 sample rows ↗</a></div><div class="workspace demo-work"><div id="demo-rows" class="demo-rows" aria-live="polite"></div><div class="demo-bar"><p id="demo-estimate" role="status"></p><button id="demo-reset" class="button secondary" type="button">Reset demo</button></div></div></section>    <section class="shell cases product-section" id="cases" aria-labelledby="cases-title">
+</section></div></section>
+<aside class="shell threat" aria-label="Google &amp; Microsoft Filter Threat Level">
+  <strong><span class="radar" aria-hidden="true"></span>Google &amp; Microsoft Filter Threat Level</strong>
+  <div class="threat-copy"><span class="elevated">Status: Elevated</span> <span aria-hidden="true">·</span> Microsoft EOP tightened link/HTML checks <span aria-hidden="true">·</span> <span class="stamp">Ruleset Updated Dec 2026</span></div>
+</aside>
+
+<section class="shell product-section" aria-labelledby="feature-title"><div class="section-heading"><div><p class="eyebrow">PRE-FLIGHT TOOLKIT</p><h2 id="feature-title">Know what will ship.</h2></div><a href="/auditor" class="text-link">Explore the workspace ↗</a></div><div class="feature-grid">
+<article class="plan feature"><svg class="icon feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3.5h16q1 0 1 1v15q0 1-1 1H4q-1 0-1-1v-15q0-1 1-1ZM3 9h18M3 15h18M10 9v11"/></svg><h3>CSV readiness</h3><p>Map Apollo or Prospeo fields and separate Ready, Manual Review, and Excluded records.</p></article>
+<article class="plan feature"><svg class="icon feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5zM8 11l3 3 5-5"/></svg><h3>Inbox diagnostics</h3><p>Inspect MX, SPF and DMARC, review copy risks, and record real seed inbox results.</p></article>
+<article class="plan feature"><svg class="icon feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v16h18M7 16v-5m5 5V7m5 9V3"/></svg><h3>Clay enrichment QA</h3><p>Estimate credit exposure, build a Claygent prompt, and compare returned records with your baseline.</p></article>
+<article class="plan feature"><svg class="icon feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v14H3zM8 6V3h8v3M3 11q9 4 18 0M12 12v3"/></svg><h3>Agency launch controls</h3><p>Apply agency-wide opt-outs, export a branded report, and download masked client approvals.</p></article></div></section>
+<section class="shell product-section" id="interactive-demo" aria-labelledby="demo-title"><div class="section-heading"><div><p class="eyebrow">INTERACTIVE EXAMPLE</p><h2 id="demo-title">Watch the audit update.</h2></div><a class="text-link" href="/auditor?sample=1">Try all 25 sample rows ↗</a></div><div class="workspace demo-work"><div id="demo-rows" class="demo-rows" aria-live="polite"></div><div class="demo-bar"><p id="demo-estimate" role="status"></p><button id="demo-reset" class="button secondary" type="button">Reset demo</button></div></div></section>
+<section class="shell cases product-section" id="cases" aria-labelledby="cases-title">
       <div class="section-heading"><div><p class="eyebrow">CASE STUDIES</p><h2 id="cases-title">Proven Outbound Architecture</h2></div><a class="button secondary" href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">View portfolio ↗</a></div>
       <div class="plans case-grid">
-        <article class="plan"><p class="eyebrow">LEAD ENRICHMENT</p><h3>B2B agency waterfall pipeline</h3><p><strong class="case-metric">170+</strong> agencies in a Prospeo → Clay → ZeroBounce pipeline.</p></article>
-        <article class="plan"><p class="eyebrow">SENDING INFRASTRUCTURE</p><h3>Multi-domain delivery infrastructure</h3><p><strong class="case-metric">3</strong> sender authentication checks configured per domain, plus Instantly warmup.</p></article>
-        <article class="plan"><p class="eyebrow">REPLY OPERATIONS</p><h3>AI Reply Qualification in n8n</h3><p><strong class="case-metric">2</strong> handoff channels for qualified replies: Telegram and CRM.</p></article>
+
+<article class="plan"><p class="eyebrow">LEAD ENRICHMENT</p><h3>B2B agency waterfall pipeline</h3><p><strong class="case-metric">170+</strong> agencies in a Prospeo → Clay → ZeroBounce pipeline.</p></article>
+
+<article class="plan"><p class="eyebrow">SENDING INFRASTRUCTURE</p><h3>Multi-domain delivery infrastructure</h3><p><strong class="case-metric">3</strong> sender authentication checks configured per domain, plus Instantly warmup.</p></article>
+
+<article class="plan"><p class="eyebrow">REPLY OPERATIONS</p><h3>AI Reply Qualification in n8n</h3><p><strong class="case-metric">2</strong> handoff channels for qualified replies: Telegram and CRM.</p></article>
       </div>
     <div class="case-note roi-case"><p class="eyebrow">ILLUSTRATIVE CLAY ROI</p><p id="case-roi"></p></div></section>
-    <section class="shell pricing" id="pricing" aria-labelledby="pricing-title">
+
+<section class="shell pricing" id="pricing" aria-labelledby="pricing-title">
       <p class="eyebrow">PRICING</p><h2 id="pricing-title">Audits to full launch support.</h2>
       <p class="fine">The preview workspace includes Pro tools. Orders and payment instructions are handled by email.</p>
       <p class="fine">Flexible B2B Payment: Card Invoice (USD/EUR) or USDT (TRC-20) • Delivery within 24h</p>
       <div class="plans pricing-grid">
-        <article class="plan"><h3>Starter</h3><p class="price">$0 <small>Free</small></p><ul><li>Browser-based Pre-Flight Audit for up to 200 rows</li></ul><button class="button secondary" type="button" data-order="starter">Start free</button></article>
-        <article class="plan"><h3>Pro Unlimited</h3><p class="price">$19 <small>/ mo</small></p><ul><li>Unlimited audits of CSVs up to 50,000 rows</li><li>All three CSV exports</li><li>Claygent Prompt Builder</li></ul><button class="button secondary" type="button" data-order="pro">Choose Pro</button></article>
-        <article class="plan"><h3>Done-For-You Verified Leads</h3><p class="price">$99</p><ul><li>500 verified ICP leads sourced and enriched through Apollo + Prospeo + Clay</li></ul><button class="button secondary" type="button" data-order="leads">Choose verified leads</button></article>
-        <article class="plan featured"><span class="popular">Most Popular</span><h3>Outbound Launch Setup</h3><p class="price">$249 <small>One-Time</small></p><ul><li>Multi-domain DNS configuration (SPF, DKIM, DMARC) &amp; Instantly warmup setup</li><li>300–500 verified ICP leads via Apollo + Prospeo + Clay waterfall</li><li>Full Pre-Flight CSV audit, company normalization &amp; Suppression List sync</li><li>3-step cold email sequence structure &amp; n8n AI reply qualification setup</li></ul><button class="button primary" type="button" data-order="launch">Choose launch setup</button></article>
+
+<article class="plan"><h3>Starter</h3><p class="price">$0 <small>Free</small></p><ul><li>Browser-based Pre-Flight Audit for up to 200 rows</li></ul><button class="button secondary" type="button" data-order="starter">Start free</button></article>
+
+<article class="plan"><h3>Pro Unlimited</h3><p class="price">$19 <small>/ mo</small></p><ul><li>Unlimited audits of CSVs up to 50,000 rows</li><li>All three CSV exports</li><li>Claygent Prompt Builder</li></ul><button class="button secondary" type="button" data-order="pro">Choose Pro</button></article>
+
+<article class="plan"><h3>Done-For-You Verified Leads</h3><p class="price">$99</p><ul><li>500 verified ICP leads sourced and enriched through Apollo + Prospeo + Clay</li></ul><button class="button secondary" type="button" data-order="leads">Choose verified leads</button></article>
+
+<article class="plan featured"><span class="popular">Most Popular</span><h3>Outbound Launch Setup</h3><p class="price">$249 <small>One-Time</small></p><ul><li>Multi-domain DNS configuration (SPF, DKIM, DMARC) &amp; Instantly warmup setup</li><li>300–500 verified ICP leads via Apollo + Prospeo + Clay waterfall</li><li>Full Pre-Flight CSV audit, company normalization &amp; Suppression List sync</li><li>3-step cold email sequence structure &amp; n8n AI reply qualification setup</li></ul><button class="button primary" type="button" data-order="launch">Choose launch setup</button></article>
       </div>
     </section>
-<section class="shell lead-magnet product-section" aria-labelledby="lead-title"><div><p class="eyebrow">FIRST CAMPAIGN OFFER</p><h2 id="lead-title">Free audit + 50 verified ICP leads in 24 hours.</h2><p>Share your market and ideal customer profile so we can review the fit and confirm your request.</p></div><button class="button primary" type="button" data-order="pilot">Request the free audit ↗</button></section></main><footer><div class="shell footer-inner"><a class="site-brand" href="/"><span class="brand-ember" aria-hidden="true"></span>CyberLead<span class="brand-ai">AI</span></a><div><a href="mailto:info@cyberleadai.com">Contact</a><a href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">Case Studies / Portfolio ↗</a></div></div></footer>  <dialog id="order" aria-labelledby="order-title">
+
+<section class="shell lead-magnet product-section" aria-labelledby="lead-title"><div><p class="eyebrow">FIRST CAMPAIGN OFFER</p><h2 id="lead-title">Free audit + 50 verified ICP leads in 24 hours.</h2><p>Share your market and ideal customer profile so we can review the fit and confirm your request.</p></div><button class="button primary" type="button" data-order="pilot">Request the free audit ↗</button></section></main>
+<footer><div class="shell footer-inner"><a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a><div><a href="mailto:info@cyberleadai.com">Contact</a><a href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">Case Studies / Portfolio ↗</a></div></div></footer>
+<dialog id="order" aria-labelledby="order-title">
     <button class="close" type="button" id="close-order" aria-label="Close order form">×</button>
     <p class="eyebrow">CYBERLEAD AI</p><h2 id="order-title"></h2>
     <p>Choose how you want to pay. We’ll send payment instructions by email.</p>
