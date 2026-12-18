@@ -103,9 +103,18 @@ const Audit = (() => {
     return { emails, domains };
   }
 
-  function run(records, mapping, rules, stop) {
+  // Both APIs use exactly the same whole-file sets and ordering. Yielding between
+  // batches lets the browser paint without treating each batch as a separate CSV.
+  function run(...args) {
+    const audit = auditSteps(...args);
+    let step;
+    do { step = audit.next(); } while (!step.done);
+    return step.value;
+  }
+
+  function* auditSteps(records, mapping, rules, stop) {
     const now = rules.now ?? Date.now();
-    const rows = records.map((cells, index) => {
+    function inspect(cells, index) {
       const raw = Object.fromEntries(fields.map(({ key }) => [key, (cells[mapping[key]] ?? '').trim()]));
       const email = raw.email.toLowerCase();
       const emailDomain = validEmail(email) ? email.split('@')[1] : '';
@@ -163,15 +172,22 @@ const Audit = (() => {
       if (row.reasons.length) row.status = 'Manual Review';
       row.dedupDomain = websiteDomain || emailDomain.replace(/^www\./, '');
       return row;
-    });
+    }
+    const rows = [];
+    for (let index=0; index<records.length; index++) {
+      if (index && index%128===0) yield index;
+      rows.push(inspect(records[index],index));
+    }
 
     // A second record must not bypass a reported catch-all or invalid mailbox.
     const catchDomains = new Set(), failedEmails = new Set();
     for (const row of rows) {
+      if (row.index && row.index%4096===0) yield rows.length;
       if (row.catchAll && row.emailDomain) catchDomains.add(row.emailDomain);
       if (row.hardFailure && row.emailDomain) failedEmails.add(row.data.email);
     }
     for (const row of rows) {
+      if (row.index && row.index%4096===0) yield rows.length;
       if (row.status === 'Excluded') continue;
       if (failedEmails.has(row.data.email)) {
         row.status = 'Excluded';
@@ -188,6 +204,7 @@ const Audit = (() => {
     const usedProfiles = new Set();
     for (const status of ['Ready', 'Manual Review']) {
       for (const row of rows) {
+        if (row.index && row.index%4096===0) yield rows.length;
         if (row.status !== status) continue;
         const repeatEmail = row.data.email && usedEmails.has(row.data.email);
         const profile = row.profile.toLowerCase();
@@ -206,6 +223,7 @@ const Audit = (() => {
     if (cap > 0) {
       const groups = new Map();
       for (const row of rows) {
+        if (row.index && row.index%4096===0) yield rows.length;
         if (row.status !== 'Ready' || !row.dedupDomain) continue;
         if (!groups.has(row.dedupDomain)) groups.set(row.dedupDomain, []);
         groups.get(row.dedupDomain).push(row);
@@ -231,11 +249,11 @@ const Audit = (() => {
     return rows;
   }
 
-  return { fields, platformHeaders, baseKeys, detect, keyOf, domain, suppression, run, buildExport, checkedCSV, cleanFirst, cleanCompany, copyIssues, neutralOpener };
+  return { fields, platformHeaders, baseKeys, detect, keyOf, domain, suppression, run, auditSteps, buildExport, checkedCSV, cleanFirst, cleanCompany, copyIssues, neutralOpener };
 })();
 
 export default Audit;
-export const { fields, detect, keyOf, domain, suppression, run, cleanFirst, cleanCompany, neutralOpener } = Audit;
+export const { fields, detect, keyOf, domain, suppression, run, auditSteps, cleanFirst, cleanCompany, neutralOpener } = Audit;
 
 export function estimateClay(rows, perRow, creditPrice, auditCost) {
   const valid = (value) => Number.isFinite(value) && value >= 0;

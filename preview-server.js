@@ -7,6 +7,7 @@ const files = new Map([
   ['/styles.css', 'styles.css'], ['/favicon.svg', 'favicon.svg'],
   ...['app.js', 'qa.js', 'workspace.js', 'core/auditorEngine.js', 'core/csv.js', 'core/dns.js', 'core/spamShield.js',
     'assets/ember.css', 'assets/mascot.css', 'assets/mascot.js', 'assets/home.js',
+    'assets/motion.js', 'assets/intro.js', 'auditor/companion.js', 'auditor/companion.css',
     'core/platformAdapter.js', 'core/complianceShield.js', 'core/proof.js', 'core/rules/complianceRules.json',
     'auditor/pro.js', 'auditor/pro.css', 'auditor/bootstrap.js', 'auditor/v25.js', 'auditor/shell.js',
     ...['inter', 'jetbrains-mono'].flatMap(font => ['latin', 'cyrillic'].map(lang =>

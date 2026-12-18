@@ -72,6 +72,7 @@ function leadTable(parsed) {
 
 function clearLeadImport() {
   importJob++;
+  companion.cancel();
   resetWorkspaceImport();
   state.scenarioStop = [];
   state.input = null;
@@ -91,29 +92,56 @@ function clearLeadImport() {
 function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
   clearLeadImport();
   const job = importJob;
+  companion.begin();
   state.scenarioStop = suppression;
   status('status', 'Reading ' + label + '…');
   const fail = (error) => {
-    if (job === importJob) status('status', error.message || 'The CSV could not be read.', true);
+    if (job !== importJob) return;
+    companion.cancel();
+    status('status', error.message || 'The CSV could not be read.', true);
   };
-  const complete = (parsed) => {
+  const complete = async (parsed) => {
     if (job !== importJob) return;
     try {
       const { headers, records } = leadTable(parsed);
       const auto = Audit.detect(headers);
       const schema = Audit.detectSchema(headers);
-      state.input = { headers, records, schema, auto, mapping: { ...auto }, edited: new Set(), label, sample,
+      const nextInput = { headers, records, schema, auto, mapping: { ...auto }, edited: new Set(), label, sample,
         contactPrefix: !sample && makeWorkspaceId() };
+      if (!sample) applySavedMapping(nextInput);
+      const signature = () => [pendingMapping, state.pastedStop, state.importedStop, AgencySettings.blocklist,
+        ...RULE_CHECKBOXES.map(key => byId(key).checked), byId('contact-cap').value];
+      const initial = signature();
+      const audit = Audit.auditSteps(records, nextInput.mapping, auditRules(nextInput), currentSuppression());
+      let start = performance.now(), update = start;
+      let step = audit.next();
+      while (!step.done) {
+        if (performance.now()-start >= 6) {
+          if (performance.now()-update > 100) {
+            status('status', step.value === records.length ? 'Checking duplicates and company limits…' :
+              'Checking ' + format(step.value) + ' of ' + format(records.length) + ' rows…');
+            update = performance.now();
+          }
+          await (globalThis.scheduler?.yield?.() ?? new Promise(resolve => setTimeout(resolve,0)));
+          if (job !== importJob) return;
+          start = performance.now();
+        }
+        step = audit.next();
+      }
+      // Settings or blocklists can change while a large upload is in progress.
+      // Only expose a complete, current result to exports and the ROI ledger.
+      if (signature().some((value,i) => value !== initial[i])) return complete(parsed);
+      state.input = nextInput;
       if (!sample) startAuditFingerprint(state.input);
-      if (!sample) applySavedMapping(state.input);
       filters.value = 'All';
       buildMapping();
       setPanelDefaults();
       byId('sim-raw').value = sample ? '3' : '50';
       byId('results').hidden = false;
       status('status', label + ' · ' + format(records.length) + ' imported rows');
-      rerun();
+      renderAudit(step.value);
       if (!byId('audit').hidden) window.scrollTo({top:0, behavior:'instant'});
+      companion.finish();
     } catch (error) {
       fail(error);
     }
@@ -160,9 +188,8 @@ function buildMapping() {
 
 const format = (number) => number.toLocaleString('en-US', { maximumSignificantDigits: 15 });
 
-function rerun() {
-  if (!state.input) return;
-  const rules = {
+function auditRules(input) {
+  return {
     normalize: byId('normalize').checked,
     requireLinkedIn: byId('require-linkedin').checked,
     requireWebsite: byId('require-website').checked,
@@ -172,9 +199,17 @@ function rerun() {
     mx: mxResults,
     mxApplied,
     excluded: excludedByUser,
-    contactPrefix: state.input.contactPrefix,
+    contactPrefix: input.contactPrefix,
   };
-  state.rows = Audit.run(state.input.records, state.input.mapping, rules, currentSuppression());
+}
+
+function rerun() {
+  if (!state.input) return;
+  renderAudit(Audit.run(state.input.records, state.input.mapping, auditRules(state.input), currentSuppression()));
+}
+
+function renderAudit(rows) {
+  state.rows = rows;
   const counts = Object.create(null);
   let cleaned = 0;
   for (const row of state.rows) {

@@ -130,6 +130,20 @@ test('copy and fallback safety, anonymous client cards',()=>{
   assert.ok(html.includes(Proof.approvalReceipt.toString()));
 });
 
+test('cooperative import preserves cross-batch conflicts and whole-file results',()=>{
+  const input = Array.from({length: 300},(_,i)=>['a'+i+'@site.example','Ada','Team','']);
+  input.push(['a0@site.example','Ada','Team','Invalid']);
+  const args = [input,Audit.detect(['Email','First Name','Company','Email Status']),{cap:2},Audit.suppression([])];
+  const steps = Audit.auditSteps(...args);
+  assert.equal(steps.next().value,128);
+  assert.equal(steps.next().value,256);
+  const result = steps.next();
+  assert.ok(result.done);
+  assert.equal(result.value[0].status,'Excluded');
+  assert.equal(result.value.filter(row=>row.status==='Ready').length,2);
+  assert.deepEqual(result.value,Audit.run(...args));
+});
+
 test('50,000 rows parse, audit and export locally',()=>{
   const table=[['Email','First Name','Company Name'],...Array.from({length:50000},(_,i)=>['lead'+i+'@d'+i+'.example','Ana','Team '+i])];
   const {data,errors}=Audit.CSV.parse(Audit.CSV.unparse(table,{quotes:true}));

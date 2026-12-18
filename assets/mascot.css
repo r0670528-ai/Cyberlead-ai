@@ -29,14 +29,16 @@
 .card-dns { top: 8%; left: 3% }
 .card-csv { bottom: 8%; right: 3% }
 .data-card .meter { height: 3px; margin: 7px 0 4px; background: #30363D }
-.meter::after { content: ''; display: block; height: 100%; background: var(--pass); transform-origin: left }
-@media (prefers-reduced-motion: no-preference) {
-  .playing .meter::after { animation: scanning 5.6s ease-in-out infinite }
-  @keyframes scanning { 0%, 100% { transform: scaleX(.24) } 60%, 85% { transform: scaleX(1) } }
+.meter::after { content: ''; display: block; height: 100%; background: var(--pass); transform-origin: left; transform: scaleX(var(--scan,1)) }
+.replay { display: inline-flex; align-items: center; gap: 5px }
+.replay svg { color: var(--action) }
+@media (prefers-reduced-motion: reduce) {
+  .replay, .brand-intro canvas { display: none }
+  .brand-intro span { opacity: 1 !important }
 }
 .controls { flex-wrap: wrap; border-top: var(--border) }
 .control { font-size: 12px; min-height: 31px; padding: 5px 10px; background: var(--canvas) }
-.motion-status { margin-left: auto }
+.motion-status { margin-left: auto; flex: 1 0 100% }
 .fallback { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none }
 .fallback-helmet {
   position: relative;
@@ -76,6 +78,9 @@
   .control { padding: 6px 8px }
 }
 @container (max-width: 375px) {
+  .controls { display: grid; grid-template-columns: 1fr 1fr }
+  .replay { justify-content: center }
+  .motion-status { grid-column: 1 / -1 }
   .data-card { width: auto }
   .data-card .check { display: none }
   .data-card h4 { font-size: 10px; margin: 0 }

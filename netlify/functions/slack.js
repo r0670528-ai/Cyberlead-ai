@@ -1,8 +1,18 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { auditDomain, normalizeDomain } from '../lib/dns-audit.js';
+import { account, watermark } from '../lib/bot-access.js';
+import { command, execute, InputError } from '../lib/bot-engine.js';
 
 const AUDITOR_URL = 'https://cyberlead.netlify.app';
-const HELP = '👋 *CyberLead AI DNS & Deliverability Auditor*\nType `/cyberlead example.com` to check MX, SPF, and DMARC readiness for cold outbound.\n🌐 Full CSV & AI Variable Audit: ' + AUDITOR_URL;
+const HELP = [
+  '👋 *CyberLead AI DNS & Deliverability Auditor*',
+  '/cyberlead dns example.com [DKIM selector]',
+  '/cyberlead check <email or opener>',
+  '/cyberlead auth <license key>',
+  'DM a CSV file to the app. Add Instantly or Smartlead in the file message to choose one format.',
+  'Files are processed by the bot. Only domains are queried for MX. For local processing, use the web auditor.',
+  'Free · 100 rows per file and 3 text checks per UTC day.',
+  '🌐 '+AUDITOR_URL,
+].join('\n');
 
 function json(statusCode, body, headers = {}) {
   return {
@@ -26,67 +36,83 @@ function signedBySlack(headers, body, secret) {
   return timingSafeEqual(expected, Buffer.from(signature.slice(3), 'hex'));
 }
 
-function mxLine({ status, nullMx, providers, hosts }) {
-  if (status === 'unknown') return '⚠️ *MX:* Lookup timed out or failed. Try again.';
-  if (nullMx) return '❌ *MX:* Null MX. This domain explicitly does not accept incoming mail.';
-  if (status === 'missing') return '❌ *MX:* No explicit MX records found.';
-  const providerNames = providers.map((provider) => provider === 'custom' ? 'Custom / gateway' : provider);
-  const sample = hosts.slice(0, 4).map(({ priority, exchange }) => {
-    const hostname = exchange.replace(/[^a-z0-9.-]/gi, '?');
-    return `\`${priority} ${hostname}\``;
-  });
-  if (hosts.length > sample.length) sample.push(`+ ${hosts.length - sample.length} more`);
-  return `✅ *MX:* ${providerNames.join(', ')}\n${sample.join(', ')}`;
+// Only forward signed direct file messages. The background function rechecks
+// Slack's signature and fetches the bytes itself. Slash commands have no files.
+export function fileMessage(payload) {
+  const message = payload?.event;
+  if (payload?.type!=='event_callback' || message?.type!=='message' || message.bot_id ||
+      message.channel_type!=='im' || !/^D[A-Z0-9]+$/.test(message.channel) ||
+      !/^[UW][A-Z0-9]+$/.test(message.user) || !/^T[A-Z0-9]+$/.test(payload.team_id) ||
+      (message.subtype && message.subtype!=='file_share') || !Array.isArray(message.files)) return null;
+  return message.files.some(file=>/^F[A-Z0-9]+$/.test(file.id)) ? message : null;
 }
 
-function txtLine({ status, multiple, policy }, type) {
-  if (status === 'unknown') return `⚠️ *${type}:* Lookup timed out or failed. Try again.`;
-  if (status === 'missing') return `❌ *${type}:* Record not found.`;
-  if (multiple) return `⚠️ *${type}:* Multiple records found. Review the DNS configuration.`;
-  if (type === 'SPF') return '✅ *SPF:* Found `v=spf1`.';
-  if (!policy) return '⚠️ *DMARC:* Found `v=DMARC1`, but the `p=` policy is missing or invalid.';
-  if (policy === 'none') return '⚠️ *DMARC:* `p=none` (monitoring only).';
-  return `✅ *DMARC:* \`p=${policy}\`.`;
-}
-
-function report(domain, { mx, spf, dmarc, verdict }) {
-  const summary = {
-    ok: '✅ DNS baseline checks passed. Confirm DKIM and alignment in a test email before sending.',
-    missing: '❌ DNS baseline incomplete. Review the missing records before sending.',
-    warning: '⚠️ DNS readiness is only partially confirmed. Review the warnings and run the check again.',
-  };
-  return [
-    `🔍 *CyberLead AI DNS audit* · \`${domain}\``,
-    mxLine(mx),
-    txtLine(spf, 'SPF'),
-    txtLine(dmarc, 'DMARC'),
-    '*Deliverability verdict*\n' + summary[verdict],
-    'DNS checks cannot predict inbox placement.',
-    `🌐 <${AUDITOR_URL}|Full CSV and AI variable audit> · <${AUDITOR_URL}/#pricing|Order a verified B2B list or Instantly/DNS setup>`,
-  ].join('\n\n');
-}
-
-export const handler = async (event, context) => {
-  if (event.httpMethod !== 'POST') return ephemeral('Use POST for Slack slash commands.', 405, { Allow: 'POST' });
-  const headers = Object.fromEntries(Object.entries(event.headers ?? {})
-    .map(([name, value]) => [name.toLowerCase(), value]));
-  if (!/^application\/x-www-form-urlencoded(?:\s*;|$)/i.test(headers['content-type'] ?? '')) {
-    return ephemeral('Expected an application/x-www-form-urlencoded request.', 415);
-  }
+export function verifiedRequest(event) {
+  const headers = Object.fromEntries(Object.entries(event.headers ?? {}).map(([key,value])=>[key.toLowerCase(),value]));
   const secret = process.env.SLACK_SIGNING_SECRET?.trim();
-  if (!secret) return ephemeral('The Slack signing secret is not configured.', 503);
-  if (typeof event.body !== 'string') return ephemeral('Missing Slack request body.', 400);
-  const body = event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body;
-  if (!signedBySlack(headers, body, secret)) return ephemeral('Invalid Slack request signature.', 401);
+  if (!secret || typeof event.body!=='string') return null;
+  const body = event.isBase64Encoded ? Buffer.from(event.body,'base64').toString('utf8') : event.body;
+  return signedBySlack(headers,body,secret) ? {body,headers} : null;
+}
 
+async function enqueue(payload,body,headers) {
+  if (payload.type==='url_verification') return json(200,{challenge:payload.challenge});
+  if (!fileMessage(payload)) return json(200,{ok:true});
+  if (!process.env.SLACK_BOT_TOKEN?.trim()) return json(503,{ok:false});
+  // Never build the destination from the incoming Host header.
+  const origin = new URL(process.env.CYBERLEAD_BOT_ORIGIN || process.env.DEPLOY_URL || process.env.URL);
+  if (origin.protocol!=='https:' || !origin.hostname.endsWith('.netlify.app')) return json(503,{ok:false});
+  const result = await fetch(new URL('/.netlify/functions/slack-files-background',origin),{
+    method:'POST',body,redirect:'error',signal:AbortSignal.timeout(1900),
+    headers:{
+      'content-type':'application/json',
+      'x-slack-signature':headers['x-slack-signature'],
+      'x-slack-request-timestamp':headers['x-slack-request-timestamp'],
+    },
+  });
+  return json(result.status===202?200:503,{ok:result.status===202});
+}
+
+const escape = text => text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\x60','’');
+export const handler = async (event, context) => {
+  if (event.httpMethod!=='POST') return ephemeral('Use POST for Slack slash commands.',405,{Allow:'POST'});
+  if (!process.env.SLACK_SIGNING_SECRET?.trim()) return ephemeral('Slack signing secret missing.',503);
+  const request = verifiedRequest(event);
+  if (!request) return ephemeral('Invalid Slack request signature.',401);
+  const {headers,body} = request;
+  const type = headers['content-type']?.split(';')[0].trim().toLowerCase();
+  if (type==='application/json') {
+    try { return await enqueue(JSON.parse(body),body,headers); }
+    catch { return json(503,{ok:false}); }
+  }
+  if (type!=='application/x-www-form-urlencoded') return ephemeral('Unsupported Slack payload.',415);
   const fields = new URLSearchParams(body);
-  if (fields.get('ssl_check') === '1') return json(200, { ok: true });
-  const text = fields.get('text')?.trim() ?? '';
-  if (!text || text.toLowerCase() === 'help') return ephemeral(HELP);
-  const domain = normalizeDomain(text);
-  if (!domain) return ephemeral('Enter a domain or a home-page URL, for example `/cyberlead example.com`.');
-
-  // Leave room for transport and startup in Slack's three-second response window.
-  const result = await auditDomain(domain, { timeout: 1100, tries: 1, deadlineMs: 1800 });
-  return json(200, { response_type: 'in_channel', text: report(domain, result) });
+  if (fields.get('ssl_check')==='1') return json(200,{ok:true});
+  const text = fields.get('text')?.trim() || '';
+  const slash = fields.get('command') || '/cyberlead';
+  const cmd = command(slash==='/cyberlead' ? text : slash+' '+text);
+  const id = fields.get('user_id'), team = fields.get('team_id');
+  if (!id || !team) return ephemeral('Slack user and workspace are required.',400);
+  const user = account(event,'slack',team+':'+id,fields.get('trigger_id')||headers['x-slack-signature']);
+  let tier = 'Free';
+  try {
+    if (!cmd.name || ['help','csv'].includes(cmd.name)) return ephemeral(watermark(HELP,await user.tier()));
+    // Overlap the account read with DNS to stay within Slack's response window.
+    let result;
+    if (cmd.name==='dns') {
+      [tier,result] = await Promise.all([user.tier(),execute(cmd,user)]);
+    } else if (cmd.name==='auth') {
+      result = await execute(cmd,user);
+      tier = await user.tier();
+    } else {
+      tier = await user.tier();
+      result = await execute(cmd,user,tier);
+    }
+    const report = '\x60\x60\x60'+escape(result)+'\x60\x60\x60';
+    if (cmd.name!=='dns') return ephemeral(watermark(report,tier));
+    return json(200,{response_type:'in_channel',text:watermark(report+'\n🌐 <'+AUDITOR_URL+
+      '|Full CSV audit> · <'+AUDITOR_URL+'/#pricing|Order verified leads or Instantly/DNS setup>',tier)});
+  } catch (error) {
+    return ephemeral(watermark(error instanceof InputError ? error.message : 'Service temporarily unavailable. Please retry.',tier));
+  }
 };

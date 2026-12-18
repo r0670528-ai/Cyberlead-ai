@@ -1,3 +1,6 @@
+import { animate, reduced } from './motion.js';
+import { brandIntro } from './intro.js';
+
   (() => {
     const root = document.getElementById('ember-sentinel-pro');
     const stage = root.querySelector('.stage');
@@ -6,7 +9,14 @@
     const motion = root.querySelector('[data-motion]');
     const turns = [...root.querySelectorAll('[data-turn]')];
     const status = root.querySelector('.motion-status');
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const meter = stage.querySelector('.meter');
+    const radar = document.querySelector('.radar');
+    let sweep=0, pulse=0;
+    animate(radar, ms => {
+      sweep = (sweep+ms)%5000;
+      radar.style.transform = 'rotate(' + sweep/5000 + 'turn)';
+    })();
+    brandIntro(() => { if (motion.getAttribute('aria-pressed')!=='false') pulse=1; });
 
     function unavailable() {
       stage.classList.remove('playing');
@@ -204,8 +214,8 @@
         });
         const tickGeo=new SphereGeometry(.008,6,4);
         ticks.forEach(([x,y,z])=>place(gaze,tickGeo,incandescent,x,y,z));
-        glow(gaze,0,0,.012,.66,amber,.70);
-        eyes.push({eye,gaze});
+        const halo = glow(gaze,0,0,.012,.66,amber,.70);
+        eyes.push({eye,gaze,halo});
       }
       const ledGroup=group(head,0,-.303,.993);
       shell(ledGroup,.63,.109,.024,.055,.009,inside,0,0,0);
@@ -245,7 +255,7 @@
       place(torso,cylinder(.185,.056,36),gold,0,.011,.499).rotation.x=Math.PI/2;
       place(torso,new TorusGeometry(.129,.018,8,36),emit,0,.011,.539);
       const core=place(torso,new SphereGeometry(.103,20,14),incandescent,0,.011,.548);
-      glow(torso,0,.011,.57,.59,amber,.74);
+      const coreLight=glow(torso,0,.011,.57,.59,amber,.74);
       for (const side of [-1,1]) {
         for(let i=0;i<3;i++) shell(torso,.038,.091,.025,.015,.006,inside,(.29+i*.063)*side,.015,.481);
       }
@@ -303,7 +313,7 @@
         line(scene,[[side*1.26,-.63,.04],[side*1.97,-.77,.20],[side*2.70,-.38,-.09]],orange,.22);
       }
 
-      let time=.68, width=0, height=0, visible=true, frame=0, previous=0;
+      let time=.68, width=0, height=0;
       let yaw=-.13, targetYaw=-.13, velocity=0, steerX=0, steerY=0, pointerX=0, pointerY=0;
       let playing=!reduced.matches, settle=false, failed=false;
 
@@ -320,8 +330,10 @@
         beacon.scale.setScalar(.94+Math.sin(time*3.1)*.09);
         const blink=time%4.2;
         const lids=(blink>.17)?1:Math.max(.075,Math.abs(blink-.086)/.086);
-        for(const {eye,gaze} of eyes) {
-          eye.scale.y=lids;
+        for(const {eye,gaze,halo} of eyes) {
+          eye.scale.set(1+pulse*.12, Math.max(lids,pulse)*(1+pulse*.18),1);
+          halo.scale.setScalar(1+pulse*.9);
+          halo.material.opacity=.70+pulse*.3;
           gaze.position.x=steerX*.075;
           gaze.position.y=-steerY*.052;
         }
@@ -329,7 +341,10 @@
           const shape=.32+.24*Math.sin(time*6.7-index*.82)+.44*Math.sin(time*4.0+index*.41)**2;
           bar.scale.y=Math.max(.12,shape);
         });
-        core.scale.setScalar(.89+Math.sin(time*2.8)*.12);
+        core.scale.setScalar(.89+Math.sin(time*2.8)*.12+pulse*.46);
+        coreLight.scale.setScalar(1+pulse*1.6);
+        coreLight.material.opacity=.74+pulse*.26;
+        meter.style.setProperty('--scan', .62-.38*Math.cos(time*tau/5.6));
         for(const [index,wing] of stabilizers.entries()) {
           const sign=index===0?-1:1;
           wing.position.y=-.69+Math.sin(time*2.3+index*.55)*.062-sign*velocity*.075;
@@ -346,7 +361,6 @@
         renderer.render(scene,camera);
       }
       function sync() {
-        stage.classList.toggle('playing',playing&&visible&&!document.hidden&&!failed);
         motion.textContent=reduced.matches?'Reduced motion':'Pause 3D';
         if(!playing&&!reduced.matches) motion.textContent='Play 3D';
         motion.disabled=reduced.matches||failed;
@@ -366,17 +380,8 @@
         camera.updateProjectionMatrix();
         draw();
       }
-      function schedule() {
-        if(!frame&&!failed&&visible&&!document.hidden&&!reduced.matches&&(playing||settle)) {
-          previous=0;
-          frame=requestAnimationFrame(tickFrame);
-        }
-      }
-      function tickFrame(now) {
-        frame=0;
-        if(failed||!visible||document.hidden||reduced.matches) return;
-        const dt=previous?Math.min(.038,(now-previous)/1000):1/60;
-        previous=now;
+      const run = animate(stage, elapsed => {
+        const dt=Math.min(.038,elapsed/1000);
         if(playing) time+=dt;
         velocity+=(targetYaw-yaw)*38*dt;
         velocity*=Math.exp(-8.4*dt);
@@ -386,9 +391,11 @@
         steerY+=(pointerY-steerY)*blend;
         if(!playing&&Math.abs(targetYaw-yaw)<.002&&Math.abs(velocity)<.01){yaw=targetYaw;velocity=0;settle=false;}
         draw();
-        if(playing||settle) frame=requestAnimationFrame(tickFrame);
-      }
-      function cancel() { if(frame) cancelAnimationFrame(frame);frame=0;previous=0; }
+        pulse=Math.max(0,pulse-dt*2.3);
+        return playing||settle;
+      });
+      function schedule() { run(!failed && (playing||settle)); }
+      function cancel() { run(false); pulse=0; }
       motion.addEventListener('click',()=>{
         if(reduced.matches||failed) return;
         playing=!playing;
@@ -412,21 +419,15 @@
       function resetGaze(){pointerX=0;pointerY=0;}
       stage.addEventListener('pointerleave',resetGaze);
       stage.addEventListener('pointercancel',resetGaze);
-      document.addEventListener('visibilitychange',()=>{ cancel();sync();schedule(); });
       reduced.addEventListener('change',()=>{
         if(reduced.matches){playing=false;settle=false;cancel();resetGaze();steerX=steerY=0;yaw=targetYaw;velocity=0;draw();}
-        sync();
-      });
-      const observer=new IntersectionObserver(([entry])=>{
-        visible=entry.isIntersecting;
-        if(!visible) cancel();
+        else playing=true;
         sync();schedule();
       });
-      observer.observe(stage);
       const resize=new ResizeObserver(fit);
       resize.observe(stage);
       window.addEventListener('pagehide', () => {
-        failed=true;cancel();observer.disconnect();resize.disconnect();
+        failed=true;cancel();resize.disconnect();
         scene.traverse((object) => {
           object.geometry?.dispose();
           for (const material of [object.material].flat().filter(Boolean)) material.dispose();

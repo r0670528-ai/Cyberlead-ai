@@ -1,0 +1,48 @@
+#ember-companion {
+  --size: 92px;
+  position: fixed;
+  z-index: 3;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  width: 28px;
+  height: 28px;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+#ember-companion .sentinel {
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  width: var(--size);
+  height: var(--size);
+  overflow: visible;
+  pointer-events: none;
+}
+.ember-switch {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid #495360;
+  border-radius: 50%;
+}
+.ember-switch:hover { border-color: var(--action) }
+#ember-companion[aria-pressed=false] .ember-switch path + path,
+#ember-companion[aria-pressed=true] :is(.sentinel, .ember-switch path:first-child) { display: none }
+#ember-companion[aria-pressed=true] .ember-switch { padding: 4px; color: var(--action) }
+.drop.ember-dock .upload-icon { visibility: hidden }
+.has-csv .drop .upload-icon { width: 60px; height: 46px; padding: 12px 19px }
+#ember-companion[data-state=idle].reading .sentinel { opacity: .12 }
+.auditor-page #workspace { padding-bottom: 110px }
+@media (max-width: 710px) {
+  #ember-companion { --size: 66px; right: 6px; bottom: max(6px, env(safe-area-inset-bottom)) }
+  #workspace:focus-within:has(:is(select,input,textarea):focus) + #ember-companion[data-state=idle] .sentinel { opacity: .12 }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ember-companion { --size: 72px }
+}
+@media print { #ember-companion { display: none } }

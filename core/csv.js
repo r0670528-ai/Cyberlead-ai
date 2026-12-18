@@ -1,7 +1,7 @@
 'use strict';
 
 const OfflineCSV = (() => {
-  function read(input, delimiter, limit = Infinity) {
+  function read(input, delimiter, limit = Infinity, skipEmpty = false) {
     const text = input.replace(/^\uFEFF/, '');
     const data = [];
     const errors = [];
@@ -17,7 +17,7 @@ const OfflineCSV = (() => {
     };
     const emitRow = () => {
       emitField();
-      data.push(row);
+      if (!skipEmpty || row.some(value => value.trim())) data.push(row);
       row = [];
     };
     for (let i = 0; i < text.length; i++) {
@@ -67,8 +67,7 @@ const OfflineCSV = (() => {
       input.text().then((text) => parse(text, options)).catch(options.error);
       return;
     }
-    const result = read(input, options.delimiter || detect(input));
-    if (options.skipEmptyLines) result.data = result.data.filter((row) => row.some((value) => value.trim()));
+    const result = read(input, options.delimiter || detect(input), options.preview, options.skipEmptyLines);
     options.complete?.(result);
     return result;
   }

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/assets/ember.css">
 <link rel="stylesheet" href="/auditor/pro.css">
+<link rel="stylesheet" href="/auditor/companion.css">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://cloudflare-dns.com; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <meta name="robots" content="noindex"><script type="module" src="/auditor/bootstrap.js"></script>
 </head>
@@ -383,6 +384,68 @@
         </div>
       </section>
     </main>
+    <button id="ember-companion" hidden type="button" aria-label="Minimize and pause Ember Sentinel" aria-pressed="false">
+      <svg class="sentinel" viewBox="0 0 120 116" aria-hidden="true">
+        <defs>
+          <linearGradient id="armor" x2=".27" y2="1">
+            <stop stop-color="#e1c8ac"/><stop offset=".09" stop-color="#877261"/><stop offset=".33" stop-color="#4d4744"/>
+            <stop offset=".8" stop-color="#211e1d"/><stop offset="1" stop-color="#69503c"/>
+          </linearGradient>
+          <linearGradient id="visor" x2=".24" y2="1">
+            <stop stop-color="#484044"/><stop offset=".4" stop-color="#171315"/><stop offset="1" stop-color="#090a0e"/>
+          </linearGradient>
+          <linearGradient id="laptop" x2=".8" y2="1">
+            <stop stop-color="#536170"/><stop offset=".52" stop-color="#222c39"/><stop offset="1" stop-color="#171b24"/>
+          </linearGradient>
+          <radialGradient id="sun"><stop stop-color="#ffcb62"/><stop offset=".35" stop-color="#f59e0b" stop-opacity=".45"/><stop offset="1" stop-color="#ea580c" stop-opacity="0"/></radialGradient>
+          <g id="iris">
+            <circle r="14" fill="url(#sun)"/><circle r="8" stroke="#ea580c" fill="#331c09"/>
+            <circle r="6" stroke="#ffac1f" stroke-width="2" fill="none"/><circle r="3" fill="#fff3bc"/>
+            <circle cx="-3" cy="-4" r="1.6" fill="#fffaeb"/>
+          </g>
+          <g id="pod"><rect x="-7" y="-12" width="14" height="24" rx="6" fill="url(#armor)" stroke="#bd8753"/>
+            <path d="M-2 -5v9" stroke="#ffb52d" stroke-width="2" stroke-linecap="round"/></g>
+        </defs>
+        <g data-body>
+          <rect x="39" y="71" width="42" height="27" rx="10" fill="url(#armor)" stroke="#b38559"/>
+          <rect x="44" y="76" width="32" height="18" rx="6" fill="#151518"/>
+          <circle cx="60" cy="85" r="12" fill="url(#sun)"/>
+          <circle cx="60" cy="85" r="6" stroke="#ffad1b" stroke-width="1.5" fill="none"/>
+          <circle cx="60" cy="85" r="3.7" fill="#fff3bc"/>
+          <g data-helmet>
+            <path d="M78 22l4-13" stroke="#d3b795" stroke-width="3"/>
+            <circle cx="82" cy="8" r="9" fill="url(#sun)"/><circle cx="82" cy="8" r="3.6" fill="#ffc04d"/>
+            <rect x="9" y="34" width="102" height="27" rx="9" fill="url(#armor)" stroke="#d78436"/>
+            <path d="M13 42v11m94-11v11" stroke="#ffb13b" stroke-width="2" stroke-linecap="round"/>
+            <rect x="16" y="17" width="88" height="57" rx="19" fill="url(#armor)" stroke="#19191d" stroke-width="2"/>
+            <rect x="17" y="18" width="86" height="55" rx="18" stroke="#bf9671" fill="none"/>
+            <rect x="21" y="24" width="78" height="46" rx="14" fill="#151211"/>
+            <rect x="23" y="26" width="74" height="42" rx="12" fill="url(#visor)" stroke="#bc742b"/>
+            <path d="M28 40q0-10 11-10h34" fill="none" stroke="#fff" stroke-opacity=".23" stroke-linecap="round"/>
+            <g data-eyes><use href="#iris" x="44" y="45"/><use href="#iris" x="76" y="45"/></g>
+            <path d="M52 59h16" stroke="#ffb63d" stroke-width="2.8" stroke-dasharray="1.5 2"/>
+          </g>
+          <g data-hands><use href="#pod" x="26" y="84"/><use href="#pod" transform="translate(94 84) scale(-1 1)"/></g>
+        </g>
+        <g data-desk opacity="0">
+          <path d="M20 103h80l8 5-5 3H17l-5-3z" fill="#485367" stroke="#a6adc0"/>
+          <path d="M25 80q0-4 4-4h62q4 0 4 4l-4 26H29z" stroke="#f4ad4e" stroke-width="1.8" fill="url(#laptop)"/>
+          <path d="M38 84h13m-13 6h9m-9 6h15m16-12h13m-10 6h10m-14 6h14" stroke="#8594a8" stroke-width="2"/>
+          <circle cx="60" cy="91" r="14" fill="url(#sun)"/>
+          <path d="M60 83l7 4v8l-7 4-7-4v-8z" fill="#33261b" stroke="#ffcd6e" stroke-width="2"/>
+          <path data-scan d="M32 81h56" stroke="#ffcd6e" stroke-width="2"/>
+        </g>
+        <g data-check opacity="0">
+          <circle cx="94" cy="28" r="17" fill="#10b981" stroke="#0d241c" stroke-width="3"/>
+          <path d="M87 28l5 5 9-10" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.5"/>
+          <path d="M75 9l4 5m32 0 4-4m-22 1V4" stroke="#6ee7b7" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      </svg>
+      <svg class="ember-switch" viewBox="0 0 20 20" aria-hidden="true">
+        <path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M6 10h8"/>
+        <path fill="currentColor" d="M7 5v10l8-5z"/>
+      </svg>
+    </button>
   </div>
   <dialog id="details-dialog" aria-labelledby="dialog-heading">
     <form method="dialog"><button class="close" aria-label="Close dialog">×</button></form>

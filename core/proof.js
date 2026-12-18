@@ -22,7 +22,7 @@ export function flight({id, date, total, selected, platform, sample, hold}) {
   };
 }
 
-export function passLines(card) {
+export function passLines(card, { bot = false } = {}) {
   return [
     'CyberLead Flight Pass' + (card.sample ? ' · DEMO' : ''),
     card.id + '   /   ' + card.date + ' UTC',
@@ -30,8 +30,8 @@ export function passLines(card) {
     'Flight Score ' + card.score + '/100   ·   ' + card.count + ' of ' + card.total + ' routed',
     'Modeled bounce risk ' + (card.risk === null ? '—' : card.risk.toFixed(2) + '%'),
     ...Object.entries(card.routes).map(([name,n]) => name.padEnd(24) + n),
-    'Verified by CyberLead AI',
-    'Local audit only · Delivery is unconfirmed',
+    ...(bot ? ['Pre-flight only · Delivery is unconfirmed'] :
+      ['Verified by CyberLead AI', 'Local audit only · Delivery is unconfirmed']),
   ];
 }
 // Self-contained so the same receipt formatter works offline in the exported document.

@@ -174,8 +174,12 @@ code, kbd, pre, .price, .case-metric, .status-badge, input[type=number], .eyebro
   gap: 4%;
   padding-block: clamp(24px, 3.2vw, 46px);
 }
-.hero h1 { margin: 15px 0; font-size: clamp(41px, 5.25vw, 74px); line-height: 1.03; letter-spacing: -.065em; font-weight: 710 }
-.hero h1 em { display: block; font-style: normal; color: var(--light) }
+.hero-copy { min-width: 0; container-type: inline-size }
+.hero h1 { position: relative; width: fit-content; white-space: nowrap; margin: 12px 0;
+  font-size: min(16cqw, 86px); line-height: 1.16; letter-spacing: -.064em; font-weight: 740 }
+.hero h1 em { font-style: normal; color: var(--action) }
+.brand-intro canvas { position: absolute; inset: -17px -12px; width: calc(100% + 24px); height: calc(100% + 34px); pointer-events: none }
+.hero-message { color: var(--fg); font-size: clamp(21px, 5.6cqw, 32px); line-height: 1.25; font-weight: 600; letter-spacing: -.04em; margin-bottom: 10px }
 .hero-description { font-size: clamp(15px, 1.25vw, 17px); line-height: 1.6; max-width: 49ch }
 .hero-actions { margin: 23px 0 12px; gap: 9px }
 .hero-actions .button { min-height: 40px; padding-inline: 16px; font-size: 14px }
@@ -203,10 +207,6 @@ code, kbd, pre, .price, .case-metric, .status-badge, input[type=number], .eyebro
   background: conic-gradient(transparent 65%, #FF938B88);
 }
 .radar::before { content: ''; width: 10px; height: 10px; border: 1px solid #AF6563; border-radius: 50% }
-@media (prefers-reduced-motion: no-preference) {
-  .radar { animation: sweep 5s linear infinite }
-  @keyframes sweep { to { transform: rotate(1turn) } }
-}
 .product-section, .pricing { margin-top: clamp(36px, 4vw, 56px) }
 .section-heading { margin-bottom: 16px; align-items: end }
 .eyebrow + h2 { margin-top: 6px }
@@ -249,7 +249,6 @@ dialog h2 { margin-bottom: 10px; font-size: 22px }
 }
 @media (max-width: 820px) {
   .hero { grid-template-columns: 1fr; gap: 24px }
-  .hero h1 { font-size: clamp(43px, 8vw, 62px) }
   .hero-description { max-width: 58ch }
   .top nav { gap: 15px }
   .demo-rows article { grid-template-columns: 122px 1fr }

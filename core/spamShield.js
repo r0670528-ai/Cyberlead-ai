@@ -40,6 +40,23 @@ export function analyzeCopy(text) {
   return { matches, words, issues, signals, score, naturalness, cliches, pixel, bloat, plain, isPlain: !tags.length };
 }
 
+// Conservative, deterministic edits. Never invent a personalized fact.
+export function safeRewrite(text) {
+  const neutral = 'Hi, would it be useful to compare notes on your current priorities?';
+  const plain = analyzeCopy(text.replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1>/gi,' ')).plain;
+  const sentences = plain.replace(/https?:\/\/\S+/gi,'').split(/(?<=[.!?])\s+/u);
+  const kept = [];
+  for (const sentence of sentences) {
+    const check = analyzeCopy(sentence);
+    if (check.score || !check.words || /[<>{}]/.test(sentence)) continue;
+    if (analyzeCopy([...kept,sentence].join(' ')).words > rules.maxWords) break;
+    kept.push(sentence);
+  }
+  const candidate = kept.join(' ').trim();
+  const final = analyzeCopy(candidate);
+  return final.words>=4 && !final.score && final.isPlain ? candidate : neutral;
+}
+
 const phrases = [
   [/\b(?:Hi|Hello|Hey)\b/i, '{Hi|Hey|Hello}'],
   [/\bThanks\b/i, '{Thanks|Thank you|Appreciate it}'],
