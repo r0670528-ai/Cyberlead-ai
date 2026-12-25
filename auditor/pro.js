@@ -41,13 +41,13 @@
   function ledger(change) {
     try {
       const value = readLedger();
-      if (change?.(value)) localStorage.setItem(ledgerKey, JSON.stringify(value));
+      if (change?.(value)) saveLocal(ledgerKey, JSON.stringify(value));
       const audits = Object.values(value.audits);
-      const sum = key => audits.reduce((n, item) => n + item[key], 0);
+      const sum = key => audits.reduce((n, item) => n + item[key], value.archived?.[key] || 0);
       totals = [['Est. Clay credits saved', format(sum('credits'))], ['Estimated value', money(sum('dollars'))],
         ['Hard-bounce risks blocked', format(sum('hard'))], ['Sending domains protected', format(Object.keys(value.domains).length)]];
       tiles('lifetime', totals);
-      byId('roi-open').textContent = 'Lifetime ROI · ' + money(sum('dollars'));
+      byId('roi-open').textContent = 'Lifetime ROI · ' + money(sum('dollars')) + ' · Pre-Flight Estimate';
     } catch {
       status('storage-warning', 'Lifetime totals unavailable. Check storage access and available space.', true);
     }
@@ -74,10 +74,14 @@
     } catch { status('storage-warning', 'Could not count this sending domain locally.', true); }
   };
   window.addEventListener('storage', event => { if (event.key === ledgerKey) ledger(); });
+  window.addEventListener('cyberlead:rotated', () => {
+    ledger();
+    status('storage-warning','Older audits were combined to free space. Reimporting an archived file may count it again.');
+  });
   function showTotals() {
     explain('Lifetime ROI & Protection Counter', [
       ...totals.map(([key,n]) => key + ' · ' + n),
-      'Each distinct imported CSV counts once. Repeating an audit replaces its previous estimate. Different files can include the same people. Demos are excluded.',
+      'Pre-Flight Estimate · Repeating an audit replaces its previous estimate while its fingerprint is retained. Archived files can count again after storage rotation. Demos are excluded.',
       'Blocked risks count excluded malformed addresses, reported invalid mailboxes, dead domains and null MX. Actual bounces cannot be measured before sending.',
       'Protected domains count unique sender domains passing MX, SPF and strict DMARC. This measures checks completed, not changes to DNS.',
       'Only SHA-256 fingerprints and aggregate totals are saved by this counter. Clearing site data removes them.',
@@ -87,7 +91,21 @@
   let math;
   const number = id => byId(id).valueAsNumber;
   const catchRate = () => byId('sim-catch').validity.valid ? number('sim-catch') : rules.riskPercent.catchAll;
+  globalThis.renderThreat = () => {
+    const {level,detail} = Shield.threatLevel(state.rows, globalThis.lastSendingAudit, observedBounce(), catchRate());
+    const badge = byId('threat-level');
+    badge.textContent = level || '—';
+    badge.dataset.threat = level || '';
+    const prefix = state.input?.sample ? 'Sample · ' : 'Pre-Flight Estimate · ';
+    byId('threat-detail').textContent = level ? prefix + detail : 'Load a CSV or check sender DNS.';
+    try {
+      const key = 'cyberlead:threat:v32';
+      if (level) sessionStorage.setItem(key, JSON.stringify({level, detail:'Last check · ' + prefix + detail}));
+      else sessionStorage.removeItem(key);
+    } catch { /* The workspace indicator is independent of session storage. */ }
+  };
   function impact() {
+    renderThreat();
     const perRow = number('credits'), price = number('roi-credit');
     const valid = [perRow, price].every(n => Number.isFinite(n) && n >= 0);
     math = Shield.impact(state.rows, perRow, price, catchRate());
@@ -96,9 +114,9 @@
     const delta = reputationDelta == null ? '—' : (reputationDelta > 0 ? '+' : '') + reputationDelta.toFixed(1);
     for (const badge of document.querySelectorAll('.impact')) {
       badge.lastElementChild.textContent = state.rows.length
-        ? 'Model · ' + percent(reduction) + ' bounce reduction · ' + creditLabel + ' · ' + delta + ' reputation pts'
+        ? 'Pre-Flight Estimate · ' + percent(reduction) + ' bounce reduction · ' + creditLabel + ' · ' + delta + ' reputation pts'
         : 'No CSV · 0 credits · bounce and reputation estimates pending';
-      badge.onclick = () => explain('Impact & Math', [
+      badge.onclick = () => explain('Impact & Math · Pre-Flight Estimate', [
         format(excluded) + ' excluded × ' + (perRow >= 0 ? format(perRow) : '—') + ' credits/row · ' + creditLabel +
           ' · ' + (valid ? money(dollars) : 'Set a value per credit') + ' estimated avoidance.',
         'Modeled bounce risk ' + percent(state.rows.length ? math.before : null) + ' raw → ' + percent(math.ready ? math.after : null) +
@@ -115,7 +133,7 @@
         ledger(value => {
           const old = value.audits[key];
           if (old && old.credits === credits && old.dollars === dollars && old.hard === hard) return false;
-          value.audits[key] = {credits, dollars, hard};
+          value.audits[key] = {credits, dollars, hard, updatedAt:Date.now()};
           return true;
         });
       });
@@ -259,8 +277,8 @@
           const item = profiles.find(row=>row.id === profileId);
           if (!item) throw Error();
           item.planner = values;
-          localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles));
-        } else localStorage.setItem('cyberlead:pacing:v3',JSON.stringify(values));
+          saveLocal(PROFILE_KEY,JSON.stringify(profiles));
+        } else saveLocal('cyberlead:pacing:v3',JSON.stringify(values));
         status('pace-status','Saved locally');
       } catch { status('pace-status','Session only. Browser storage unavailable.',true); }
     }
@@ -309,7 +327,10 @@
   }
   byId('local-json').onclick = () => {
     if (exportsPaused() || campaignHeld()) return;
-    const {headers,data} = Audit.buildExport(campaignRows(),'instantly',false,byId('platform').value);
+    let headers, data;
+    try {
+      ({headers,data} = guardedCampaign(byId('platform').value, byId('provider-filter').value));
+    } catch (error) { status('integrity', error.message, true); return; }
     const leads = data.map(fields=>Object.fromEntries(headers.map((key,i)=>[key,fields[i]])));
     if (leads.length) downloadBlob(new Blob([JSON.stringify({leads})],{type:'application/json'}),'cyberlead-ready.json');
   };
@@ -323,12 +344,12 @@
       id = 'CL-FP-' + Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>(b%36).toString(36)).join('').toUpperCase();
     } while (used.has(id));
     used.add(id);
-    try { localStorage.setItem('cyberlead:flights:v3',JSON.stringify([...used].slice(-10000))); } catch { /* storage optional */ }
+    try { saveLocal('cyberlead:flights:v3',JSON.stringify([...used].slice(-10000))); } catch { /* storage optional */ }
     return id;
   }
   function renderCard() {
     const platform = byId('platform').value;
-    const hold = exportsPaused() || campaignHeld();
+    const hold = exportsPaused() || campaignHeld() || !pilotApproved;
     const key = [platform,byId('provider-filter').value,hold,profileId].join('|');
     if (cardRows === state.rows && cardKey === key) return;
     cardRows = state.rows;
@@ -343,11 +364,12 @@
       total:state.rows.length, selected:campaignRows(), platform:PLATFORM_NAMES[platform],
       sample:state.input.sample, hold,
     }) : null;
-    byId('proof-build').disabled = !currentCard?.canApprove;
+    byId('proof-save').disabled = byId('proof-build').disabled = !currentCard?.canApprove;
     byId('flight-text').textContent = currentCard ? Proof.passLines(currentCard).join('\n') : '';
     byId('flight-text').classList.toggle('hold',hold);
     for (const id of ['pass-copy','pass-html','pass-png']) byId(id).disabled = !currentCard || exportsPaused();
   }
+  globalThis.refreshFlight = renderCard;
   function saveDoc(proof) {
     if (!currentCard || exportsPaused() || (proof && !currentCard.canApprove)) return;
     const file = new Blob([Proof.cardHTML(currentCard,proof)],{type:'text/html;charset=utf-8'});

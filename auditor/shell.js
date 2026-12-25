@@ -88,7 +88,7 @@
   for (const radio of document.querySelectorAll('[name="workspace-mode"]')) {
     radio.addEventListener('change', () => {
       applyMode(radio.value);
-      try { localStorage.setItem(modeKey, radio.value); }
+      try { saveLocal(modeKey, radio.value); }
       catch { status('storage-warning', 'Mode changes are available for this session only.', true); }
     });
   }
@@ -109,17 +109,17 @@
   navigate(false);
   try {
     applyMode(localStorage.getItem(modeKey));
-    selectWorkspace('');
+    const id = localStorage.getItem(ACTIVE_PROFILE_KEY) || '';
+    const entry = id && workspaceProfiles().find(item => item.id === id);
+    if (id && !entry) throw Error('Saved workspace unavailable.');
+    const profile = id ? readProfile(entry) : defaultProfile();
+    selectWorkspace(id);
+    byId('profiles').value = id;
+    applyProfile(profile);
+    if (!id) byId('profile-name').value = '';
   } catch {
-    state.stopError = true;
-    byId('clear-suppression').hidden = false;
-    status('suppression-status', 'Cannot read saved suppression. Replace or remove the list before exporting.', true);
-  }
-  try {
-    applyProfile(defaultProfile());
-    byId('profile-name').value = '';
-  } catch {
-    status('storage-warning', 'Could not restore saved rules. Review Settings & Suppression before exporting.', true);
+    state.workspaceError = true;
+    status('storage-warning', 'Cannot restore the active workspace. Select a valid client in Agency HQ before exporting.', true);
   }
   refreshShell();
 

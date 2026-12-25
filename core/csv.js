@@ -57,7 +57,7 @@ const OfflineCSV = (() => {
       if (errors.length || !rows.length) continue;
       const widths = new Set(rows.map((row) => row.length));
       const width = rows[0].length;
-      if (widths.size === 1 && width > score) { best = candidate; score = width; }
+      if (widths.size === 1 && width > 1 && width > score) { best = candidate; score = width; }
     }
     return best;
   }
@@ -84,4 +84,6 @@ const OfflineCSV = (() => {
   return { parse, unparse, WORKERS_SUPPORTED: false };
 })();
 
+// Named import avoids double-wrapped default exports in Netlify's CJS worker.
+export { OfflineCSV as CSV };
 export default OfflineCSV;

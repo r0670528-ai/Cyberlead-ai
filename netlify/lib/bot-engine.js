@@ -1,70 +1,88 @@
-import { randomInt } from 'node:crypto';
-import { CSV, detect, run, suppression } from '../../core/auditorEngine.js';
-import { buildExport, checkedCSV, platforms } from '../../core/platformAdapter.js';
+import { Worker } from 'node:worker_threads';
+import { resolve as resolvePath } from 'node:path';
 import { rules } from '../../core/complianceShield.js';
 import { analyzeCopy, safeRewrite } from '../../core/spamShield.js';
-import { flight, passLines } from '../../core/proof.js';
 import { auditDomain, normalizeDomain, recipientMX } from './dns-audit.js';
 
 export class InputError extends Error {}
-export const fileLimit = 8 * 1024 * 1024;
+export const fileLimit = 15 * 1024 * 1024;
+export const rowLimit = 100000;
+const timeoutMessage = 'CSV processing exceeded 10 seconds. Split the file into smaller batches and retry.';
+const sizeMessage = 'Maximum CSV size is 15 MiB. Split the file and retry.';
 export function checkFile({name, size}) {
   if (!/\.csv$/i.test(name||'')) throw new InputError('Send a UTF-8 .csv file.');
-  if (Number(size)>fileLimit) throw new InputError('The file exceeds the 8 MiB bot transfer limit.');
+  if (Number(size)>fileLimit) throw new InputError(sizeMessage);
 }
 
-export async function downloadCSV(url,headers={}) {
-  const response = await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(10000)});
-  if (!response.ok || !response.body) throw new Error('File download failed');
-  checkFile({name:'input.csv',size:response.headers.get('content-length')});
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    if (size>fileLimit) throw new InputError('The file exceeds the 8 MiB bot transfer limit.');
-    chunks.push(chunk);
-  }
+export async function downloadCSV(url,headers={},signal=AbortSignal.timeout(10000)) {
   try {
-    return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
-  } catch { throw new InputError('Save the CSV as UTF-8 and send it again.'); }
+    const response = await fetch(url,{headers,redirect:'error',signal});
+    if (!response.ok || !response.body) throw new Error('File download failed');
+    if (Number(response.headers.get('content-length')) > fileLimit) {
+      await response.body.cancel();
+      throw new InputError(sizeMessage);
+    }
+    const decoder = new TextDecoder('utf-8',{fatal:true});
+    let text = '', size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.byteLength;
+      if (size>fileLimit) throw new InputError(sizeMessage);
+      try { text += decoder.decode(chunk,{stream:true}); }
+      catch { throw new InputError('Save the CSV as UTF-8 and send it again.'); }
+    }
+    try { return text + decoder.decode(); }
+    catch { throw new InputError('Save the CSV as UTF-8 and send it again.'); }
+  } catch (error) {
+    if (signal.aborted || error.name==='TimeoutError') throw new InputError(timeoutMessage);
+    throw error;
+  }
 }
 
-export async function auditCSV(text, tier, caption='') {
-  if (text.includes('\0') || /^\s*<(?:!doctype|html)\b/i.test(text)) throw new InputError('Expected a UTF-8 CSV file.');
-  const {data,errors} = CSV.parse(text,{skipEmptyLines:'greedy',preview:tier==='Free'?102:Infinity});
-  if (errors.length || data.length<2) throw new InputError('Check CSV quotes, headers and data rows.');
-  const headers = data.shift();
-  if (tier==='Free' && data.length>100) throw new InputError('Free allows 100 rows per audit. Use /auth with a Pro or Agency key.');
-  if (data.some(row=>row.length!==headers.length)) throw new InputError('CSV columns do not match the header.');
-  const mapping = detect(headers);
-  if (mapping.email<0) throw new InputError('No email column detected. Use Email, First Name and Company Name headers.');
-  const options = {normalize:true,cleanFirst:true,cleanCompany:true,cap:1,now:Date.now()};
-  const stop = suppression([]);
-  let rows = run(data,mapping,options,stop);
-  const domains = new Set();
-  for (const row of rows) {
-    if (row.status==='Ready' && !row.mx && row.emailDomain) domains.add(row.emailDomain);
-    if (domains.size===500) break;
+// One budget for the streamed download, parsing, both passes, DNS and export.
+// A timer alone cannot interrupt synchronous CSV work on the function thread.
+export async function auditUpload(url, headers, tier, caption) {
+  const deadline = performance.now()+10000;
+  const text = await downloadCSV(url,headers,AbortSignal.timeout(10000));
+  return auditCSV(text,tier,caption,deadline);
+}
+
+export async function auditCSV(text, tier, caption='', deadline=performance.now()+10000) {
+  checkFile({name:'input.csv',size:Buffer.byteLength(text,'utf8')});
+  deadline = Math.min(deadline, performance.now()+10000);
+  const remaining = deadline-performance.now();
+  if (!(remaining>0)) throw new InputError(timeoutMessage);
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),remaining);
+  let worker;
+  try {
+    return await new Promise((resolve,reject)=>{
+      const timeout = () => reject(new InputError(timeoutMessage));
+      controller.signal.addEventListener('abort',timeout,{once:true});
+      worker = new Worker(resolvePath('netlify/lib/csv-worker.js'), {
+        workerData:{text,tier,caption:caption||'',rowLimit},
+        resourceLimits:{maxOldGenerationSizeMb:384,maxYoungGenerationSizeMb:32},
+      });
+      worker.on('message',message=>{
+        if (controller.signal.aborted || performance.now()>=deadline) return timeout();
+        if (message.domains) {
+          recipientMX(message.domains,controller.signal).then(mx=>{
+            if (!controller.signal.aborted) worker.postMessage(mx);
+          }).catch(reject);
+        } else if (message.error) reject(new InputError(message.error));
+        else {
+          for (const file of message.result.files) file.bytes = Buffer.from(file.bytes);
+          resolve(message.result);
+        }
+      });
+      worker.once('error',error=>reject(error.code==='ERR_WORKER_OUT_OF_MEMORY'
+        ? new InputError('CSV exceeds available memory. Split the file and retry.') : error));
+      worker.once('exit',()=>reject(new Error('CSV worker exited without a result')));
+    });
+  } finally {
+    clearTimeout(timer);
+    if (!controller.signal.aborted) controller.abort();
+    await worker?.terminate();
   }
-  const mx = await recipientMX(domains);
-  if (mx.size) rows = run(data,mapping,{...options,mx},stop);
-  const ready = rows.filter(row=>row.status==='Ready');
-  const selected = /\bsmartlead\b/i.test(caption) ? ['smartlead'] :
-    /\binstantly\b/i.test(caption) ? ['instantly'] : ['instantly','smartlead'];
-  const card = flight({
-    id:'CL-FP-'+randomInt(36**4).toString(36).padStart(4,'0').toUpperCase(),
-    date:new Date().toISOString().slice(0,16).replace('T',' '),
-    selected:ready, total:rows.length, platform:selected.map(id=>platforms[id]).join(' / '),
-  });
-  const review = rows.filter(row=>row.status==='Manual Review').length;
-  const lines = passLines(card,{bot:true});
-  lines.push('Ready '+ready.length+' | Review '+review+' | Excluded '+(rows.length-review-ready.length));
-  if (!ready.length) lines.push('No campaign export. Check name, company, email and opener evidence.');
-  const files = ready.length ? selected.map(platform=>{
-    const {csv} = checkedCSV(CSV,buildExport(ready,'instantly',false,platform));
-    return {name:card.id+'-'+platform+'.csv',bytes:Buffer.from(csv,'utf8')};
-  }) : [];
-  return {summary:lines.join('\n'),files};
 }
 
 export function command(text) {

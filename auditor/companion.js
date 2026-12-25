@@ -1,4 +1,5 @@
-import { animate, reduced } from '../assets/motion.js';
+import { saveLocal } from './storage.js';
+import { animate, reduced, placeToggle } from '../assets/motion.js';
 
 const control = document.getElementById('ember-companion');
 const card = document.getElementById('drop');
@@ -21,8 +22,9 @@ let home, dock, dirty = true, pointer, gazeX=0, gazeY=0;
 function measure() {
   // The toggle remains stationary. Only the decorative, click-through SVG flies.
   const rect = control.getBoundingClientRect();
-  const width = parseFloat(getComputedStyle(robot).width);
-  home = { x:rect.right-4-width/2, y:rect.bottom-3-width/2, width };
+  const style = getComputedStyle(robot);
+  const width = parseFloat(style.width);
+  home = { x:rect.right-parseFloat(style.right)-width/2, y:rect.bottom-parseFloat(style.bottom)-width/2, width };
   const target = icon.getBoundingClientRect();
   dock = target.width && target.bottom>0 && target.top<innerHeight
     ? { x:target.left+target.width/2-home.x, y:target.top+target.height/2-home.y, scale:62/home.width }
@@ -104,13 +106,13 @@ function sync() {
 }
 control.addEventListener('click', () => {
   paused = !paused;
-  try { localStorage.setItem(key,paused?'1':'0'); } catch { /* session only */ }
+  try { saveLocal(key,paused?'1':'0'); } catch { /* session only */ }
   sync();
 });
 reduced.addEventListener('change', sync);
 window.addEventListener('pointermove', e => {
   if (paused || e.pointerType==='touch') return;
-  const overUI = e.clientX>innerWidth-135 && e.clientY>innerHeight-135 &&
+  const overUI = home && Math.abs(e.clientX-home.x)<85 && Math.abs(e.clientY-home.y)<85 &&
     e.target.closest('select, input, textarea, a, button:not(#ember-companion), summary, label, td');
   control.classList.toggle('reading', Boolean(overUI));
   if (!reduced.matches) pointer = {x:e.clientX,y:e.clientY};
@@ -123,6 +125,7 @@ window.addEventListener('resize',invalidate);
 window.addEventListener('scroll',()=>{ if(phase!=='idle') invalidate(); },{passive:true});
 window.addEventListener('hashchange',reset);
 control.hidden = false;
+placeToggle(control, invalidate);
 sync();
 
 // No contact data enters this controller. A quick audit can finish before arrival.

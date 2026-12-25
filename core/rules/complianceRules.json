@@ -1,6 +1,12 @@
 {
   "lastUpdated": "Dec 2026",
-  "revision": "3.0.1",
+  "revision": "3.2.0",
+  "strictVerification": true,
+  "blockedDomains": [
+    "mailinator.com", "guerrillamail.com", "guerrillamail.net", "sharklasers.com",
+    "10minutemail.com", "yopmail.com", "tempmail.com", "temp-mail.org", "trashmail.com",
+    "dispostable.com", "getnada.com", "maildrop.cc", "throwawaymail.com"
+  ],
   "bounceLimit": 2,
   "staleDays": 180,
   "maxProfiles": 25,
@@ -25,6 +31,9 @@
     "Unchecked"
   ],
   "changes": [
+    "Threat Level uses the higher of modeled raw and observed bounce risk (1%, 2%, 5%) or spamtrap/abuse share (any, 0.1%, 1%). Each confirmed missing SPF or DMARC record raises the result one level. This is a local estimate.",
+    "Previously exported Catch-All addresses need manual confirmation after fresh verification. This never overrides suppression or current verification failures.",
+    "Verification checks include conflicting columns, opt-outs and reimported quarantine data. Strict verification holds missing evidence for review.",
     "A direct DMARC policy of quarantine or reject is required for sender approval. Partial enforcement and ambiguous records need review.",
     "Campaign downloads pause at a 2% observed bounce rate. This is a CyberLead safety setting, not a provider policy.",
     "Declared catch-all and role mailboxes are quarantined. Unchecked MX results stay separate from confirmed routes.",

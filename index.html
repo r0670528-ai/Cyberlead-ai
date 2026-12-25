@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Audit your outbound lead list, sending domain, and email copy before launch.">
@@ -29,15 +31,15 @@
         </div>
         <div class="controls">
           <button class="control replay" type="button" disabled><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg>Replay Intro</button>
-          <button class="control" type="button" data-motion disabled>Pause 3D</button>
           <button class="control" type="button" data-turn="-1" disabled>Turn left</button>
           <button class="control" type="button" data-turn="1" disabled>Turn right</button>
           <span class="motion-status" role="status">Loading 3D preview…</span>
         </div>
 </section></div></section>
-<aside class="shell threat" aria-label="Google &amp; Microsoft Filter Threat Level">
-  <strong><span class="radar" aria-hidden="true"></span>Google &amp; Microsoft Filter Threat Level</strong>
-  <div class="threat-copy"><span class="elevated">Status: Elevated</span> <span aria-hidden="true">·</span> Microsoft EOP tightened link/HTML checks <span aria-hidden="true">·</span> <span class="stamp">Ruleset Updated Dec 2026</span></div>
+<button class="ember-toggle" type="button" data-motion aria-describedby="ember-pro-title" disabled hidden>Pause 3D</button>
+<aside class="shell threat" aria-label="Campaign Threat Level">
+  <strong><span class="radar" aria-hidden="true"></span>Campaign Threat Level <b id="threat-level">—</b></strong>
+  <div class="threat-copy" id="threat-detail" role="status">Load a CSV or check sender DNS in the auditor.</div>
 </aside>
 
 <section class="shell product-section" aria-labelledby="feature-title"><div class="section-heading"><div><p class="eyebrow">PRE-FLIGHT TOOLKIT</p><h2 id="feature-title">Know what will ship.</h2></div><a href="/auditor" class="text-link">Explore the workspace ↗</a></div><div class="feature-grid">

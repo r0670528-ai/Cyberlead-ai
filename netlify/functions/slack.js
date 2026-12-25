@@ -9,6 +9,7 @@ const HELP = [
   '/cyberlead check <email or opener>',
   '/cyberlead auth <license key>',
   'DM a CSV file to the app. Add Instantly or Smartlead in the file message to choose one format.',
+  'Include Email Status. Missing verification or unconfirmed MX keeps leads out of campaign files.',
   'Files are processed by the bot. Only domains are queried for MX. For local processing, use the web auditor.',
   'Free · 100 rows per file and 3 text checks per UTC day.',
   '🌐 '+AUDITOR_URL,

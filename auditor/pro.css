@@ -27,6 +27,8 @@
 .impact span, .engine-strip span { min-width: 0; overflow-wrap: anywhere }
 #profile-count, .engine-strip span { color: var(--muted) }
 #pacing-hold { margin: 0 0 12px }
+#threat-strip, #catch-warning { margin-bottom: 12px }
+#confirm-catch { margin: 4px 0 4px 8px }
 #details-dialog { width: min(94%,560px); font-size: 13px }
 #details-dialog p:not(.eyebrow) { margin-top: 12px; color: var(--light) }
 #dialog-log { margin-top: 17px }

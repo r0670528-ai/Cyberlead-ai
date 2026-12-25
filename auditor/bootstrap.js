@@ -1,3 +1,4 @@
+import { saveLocal } from './storage.js';
 import * as Router from '../core/platformAdapter.js';
 import * as Shield from '../core/complianceShield.js';
 import * as Proof from '../core/proof.js';
@@ -15,11 +16,12 @@ try {
 } catch { loadError = true; }
 
 Object.assign(globalThis, {
+  saveLocal,
   Audit, Router, Shield, Proof, companion, OfflineCSV: Audit.CSV, SpamShield, estimateClay: Audit.estimateClay,
   AgencySettings: {
     blocklist, loadError,
     save(tokens) {
-      localStorage.setItem(blockKey, JSON.stringify(tokens));
+      saveLocal(blockKey, JSON.stringify(tokens));
       this.blocklist = tokens;
       this.loadError = false;
     },

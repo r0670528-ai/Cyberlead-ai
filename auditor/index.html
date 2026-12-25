@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'sha256-K2Ap0ZAsMd822phGgoF3VfRZzK2fPi57JknnyBruzTQ='; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflare-dns.com/dns-query; worker-src 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Run outbound pre-flight checks and deliverability diagnostics.">
@@ -11,7 +13,6 @@
 <link rel="stylesheet" href="/assets/ember.css">
 <link rel="stylesheet" href="/auditor/pro.css">
 <link rel="stylesheet" href="/auditor/companion.css">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://cloudflare-dns.com; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
 <meta name="robots" content="noindex"><script type="module" src="/auditor/bootstrap.js"></script>
 </head>
 <body class="auditor-page" data-mode="guided">
@@ -51,8 +52,16 @@
       </div>
     </header>
     <main id="workspace" tabindex="-1">
+      <div class="engine-strip" id="threat-strip" role="status">
+        <strong>Threat Level <b id="threat-level">—</b></strong>
+        <span id="threat-detail">Load a CSV or check sender DNS.</span>
+      </div>
       <p class="status error" id="pacing-hold" role="alert" hidden>Campaign exports and approvals are paused. <a href="#diagnostics">Review the observed bounce rate →</a></p>
       <p class="status error" id="storage-warning" role="alert" hidden></p>
+      <div class="status" id="catch-warning" hidden>
+        <span role="alert" id="catch-message"></span>
+        <button type="button" id="confirm-catch" class="button secondary">Confirm reverified contacts</button>
+      </div>
       <p class="status error" id="suppression-warning" role="alert" hidden>Exports paused. <a href="#settings">Review your suppression lists →</a></p>
       <section id="audit" class="tool-view" data-panel="audit" aria-labelledby="audit-title">
         <div class="view-heading">
@@ -271,7 +280,7 @@
         </div>
         <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
         <section class="workspace"><div class="tool-title"><h3>Lifetime ROI &amp; Protection Counter</h3><button data-lifetime>View math</button></div>
-          <div class="lifetime-grid" id="lifetime"></div><p class="fine">Browser totals across clients. Samples are excluded. Values reflect audit signals and estimated enrichment costs.</p>
+          <div class="lifetime-grid" id="lifetime"></div><p class="fine">Pre-Flight Estimate · Browser totals across clients. Samples are excluded. Values reflect audit signals and estimated enrichment costs.</p>
         </section>
         <section class="workspace" id="agency" aria-labelledby="agency-title">
           <div class="panel-heading"><h3 id="agency-title">Client Workspaces <small id="profile-count"></small></h3><p>Profiles save settings and blocklists in this browser. Exported profiles contain settings only.</p></div>
@@ -296,6 +305,7 @@
           <p class="fine" id="report-status" role="status"></p>
         </section>
         <section class="workspace">
+          <p id="approval-help" class="fine">Complete <a href="#diagnostics">Launch Approval</a> before requesting client approval.</p>
           <div class="tool-title"><h3>Client Safe-Proof</h3><button class="button primary" id="proof-build" disabled>Generate Client Safe-Proof Preview</button></div>
           <p class="fine">Share masked examples and the active export segment. Domains and job categories remain visible. Clients return a local approval receipt manually.</p>
           <div id="proof-preview" hidden><pre class="proof-card" id="proof-text"></pre>
@@ -354,6 +364,8 @@
         <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
         <section class="workspace">
           <div class="tool-title"><h3>Audit preferences</h3><span class="fine" id="preferences-status" role="status"></span></div>
+          <label class="check"><input type="checkbox" id="strict-verification" checked> Strict verification - Hold missing or unrecognized email status for review</label>
+          <p class="fine">All detected status columns are checked. Opt-outs, blocked addresses, risky results and catch-all domains cannot enter a campaign.</p>
           <fieldset class="rules"><legend>Audit rules</legend><label><input type="checkbox" id="normalize" checked> Normalize domains</label><label><input type="checkbox" id="require-linkedin"> Require LinkedIn URL</label><label><input type="checkbox" id="require-website"> Require Company Website</label><label><input type="checkbox" id="clean-first" checked> Clean name casing</label><label><input type="checkbox" id="clean-company" checked> Strip legal company suffixes</label><label>Max contacts per company <select id="contact-cap"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="0">Unlimited</option></select></label></fieldset>
           <p class="fine">Deliverability Typo Guard and Role Guard are always on. Map your provider’s Email Verification Status column to review reported catch-all results. It checks known disposable email providers and likely domain typos such as .con, gmial, yaho, and outlok.</p>
         </section>
@@ -384,7 +396,7 @@
         </div>
       </section>
     </main>
-    <button id="ember-companion" hidden type="button" aria-label="Minimize and pause Ember Sentinel" aria-pressed="false">
+    <button id="ember-companion" class="ember-toggle" hidden type="button" aria-label="Minimize and pause Ember Sentinel" aria-pressed="false">
       <svg class="sentinel" viewBox="0 0 120 116" aria-hidden="true">
         <defs>
           <linearGradient id="armor" x2=".27" y2="1">
