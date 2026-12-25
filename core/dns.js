@@ -1,6 +1,11 @@
 import rules from './rules/complianceRules.json' with { type: 'json' };
 
 export async function dns(name, type, signal) {
+  // Never forward raw CSV fields, email addresses or URL components to DoH.
+  if (!['MX','TXT'].includes(type) || typeof name !== 'string' || name.length > 253 ||
+      !/^(?:(?:_dmarc|[a-z0-9_-]{1,63}\._domainkey)\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(name)) {
+    throw new Error('Invalid DNS query');
+  }
   const request = new URL('https://cloudflare-dns.com/dns-query');
   request.search = new URLSearchParams({ name, type });
   const controller = new AbortController();
@@ -11,7 +16,7 @@ export async function dns(name, type, signal) {
   try {
     const response = await fetch(request, {
       headers: { Accept: 'application/dns-json' },
-      signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer',
+      signal: controller.signal, credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error',
     });
     if (!response.ok) throw new Error('DNS service returned HTTP ' + response.status);
     const result = await response.json();

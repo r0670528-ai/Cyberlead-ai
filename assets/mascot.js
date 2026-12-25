@@ -1,4 +1,4 @@
-import { animate, reduced } from './motion.js';
+import { animate, reduced, placeToggle } from './motion.js';
 import { brandIntro } from './intro.js';
 
   (() => {
@@ -6,7 +6,7 @@ import { brandIntro } from './intro.js';
     const stage = root.querySelector('.stage');
     const canvas = stage.querySelector('canvas');
     const placeholder = stage.querySelector('.fallback');
-    const motion = root.querySelector('[data-motion]');
+    const motion = document.querySelector('[data-motion]');
     const turns = [...root.querySelectorAll('[data-turn]')];
     const status = root.querySelector('.motion-status');
     const meter = stage.querySelector('.meter');
@@ -19,19 +19,12 @@ import { brandIntro } from './intro.js';
     brandIntro(() => { if (motion.getAttribute('aria-pressed')!=='false') pulse=1; });
 
     function unavailable() {
+      motion.hidden = true;
       stage.classList.remove('playing');
       canvas.hidden = true;
       placeholder.hidden = false;
       for (const button of [motion, ...turns]) button.disabled = true;
       status.textContent = 'Static preview · WebGL unavailable';
-    }
-
-    async function loadThree() {
-      try {
-        return await import('https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.min.js');
-      } catch {
-        return import('https://unpkg.com/three@0.179.1/build/three.module.min.js');
-      }
     }
 
     function init(THREE) {
@@ -44,7 +37,9 @@ import { brandIntro } from './intro.js';
       } = THREE;
       const tau = Math.PI * 2;
       const amber = 0xf59e0b, orange = 0xea580c, lightAmber = 0xffd591;
-      const renderer = new WebGLRenderer({ canvas, alpha:true, antialias:true, powerPreference:'default' });
+      const context = canvas.getContext('webgl2', {alpha:true, antialias:true, powerPreference:'default'});
+      if (!context) return unavailable();
+      const renderer = new WebGLRenderer({ canvas, context, alpha:true, antialias:true });
       renderer.setClearColor(0x000000, 0);
       renderer.toneMapping = ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.18;
@@ -360,7 +355,15 @@ import { brandIntro } from './intro.js';
         cloudAttribute.needsUpdate=true;
         renderer.render(scene,camera);
       }
+      let inView = false;
+      const visibility = new IntersectionObserver(([entry]) => {
+        inView = entry.isIntersecting;
+        sync();
+      });
+      visibility.observe(stage);
+      placeToggle(motion);
       function sync() {
+        motion.hidden = !inView || reduced.matches || failed;
         motion.textContent=reduced.matches?'Reduced motion':'Pause 3D';
         if(!playing&&!reduced.matches) motion.textContent='Play 3D';
         motion.disabled=reduced.matches||failed;
@@ -427,7 +430,7 @@ import { brandIntro } from './intro.js';
       const resize=new ResizeObserver(fit);
       resize.observe(stage);
       window.addEventListener('pagehide', () => {
-        failed=true;cancel();resize.disconnect();
+        failed=true;cancel();resize.disconnect();visibility.disconnect();
         scene.traverse((object) => {
           object.geometry?.dispose();
           for (const material of [object.material].flat().filter(Boolean)) material.dispose();
@@ -444,5 +447,5 @@ import { brandIntro } from './intro.js';
       status.textContent='Move your cursor over Ember';
       sync();schedule();
     }
-    loadThree().then(init).catch(unavailable);
+    import('./vendor/three-0.179.1/three.module.min.js').then(init).catch(unavailable);
   })();

@@ -1,3 +1,5 @@
+import { preExportGuard } from './complianceShield.js';
+
 export const platforms = Object.freeze({
   instantly: 'Instantly', smartlead: 'Smartlead', lemlist: 'Lemlist', reply: 'Reply.io',
   woodpecker: 'Woodpecker', heyreach: 'HeyReach', expandi: 'Expandi', universal: 'Universal CSV',
@@ -23,13 +25,30 @@ export function detectSchema(headers) {
 }
 
 export function eligible(row, platform, provider = '') {
+  if (row.previousCatchAll && !row.catchAllConfirmed) return false;
   if (row.status !== 'Ready' || row.quarantine || (provider && row.mx?.provider !== provider)) return false;
   if (platform === 'heyreach') return Boolean(row.profile && row.data.first && row.data.last);
   if (platform === 'expandi') return Boolean(row.profile);
   return true;
 }
 
+// Only these exports contain actual quarantined mailboxes. Building a preview
+// or exporting a domain-only Clay row must never mark an address as downloaded.
+export function catchAllExportRows(rows, kind) {
+  if (!['review','quarantine'].includes(kind)) return [];
+  return rows.filter(row => row.status === 'Manual Review' && row.data.email &&
+    (row.catchAll || row.previousCatchAll) && (kind === 'review' || row.quarantine));
+}
+
 export const baseKeys = ['email', 'first', 'last', 'company', 'website', 'linkedin'];
+export function companyOnlyRows(rows, contacts) {
+  const domains = new Set(contacts.map(row => row.websiteDomain || row.dedupDomain));
+  return rows.filter(row => {
+    if (row.status !== 'Manual Review' || !row.websiteDomain || !row.companyValid || domains.has(row.websiteDomain)) return false;
+    domains.add(row.websiteDomain);
+    return true;
+  });
+}
 const extraKeys = ['opener', 'source', 'title', 'id'];
 export const platformHeaders = {
   instantly: ['email', 'firstName', 'lastName', 'companyName', 'website', 'linkedIn', 'personalization'],
@@ -41,13 +60,13 @@ export const platformHeaders = {
   expandi: ['email', 'first_name', 'last_name', 'company_name', 'website', 'profile_link', 'custom_message'],
   universal: ['Email', 'First Name', 'Last Name', 'Company Name', 'Website / Domain', 'LinkedIn URL', 'Opener'],
 };
-export function buildExport(rows, kind, includeCompanies, platform = 'instantly', provider = '') {
+export function buildExport(rows, kind, includeCompanies, platform = 'instantly', provider = '', stop) {
   if (!['clay', 'instantly', 'review', 'quarantine'].includes(kind)) throw new Error('Unknown export.');
   if (!Object.hasOwn(platformHeaders, platform)) throw new Error('Unknown platform.');
   const segments = rows.filter(row => {
     if (kind === 'quarantine') return row.status === 'Manual Review' && row.quarantine;
     if (kind === 'review') return row.status === 'Manual Review';
-    return eligible(row, kind === 'clay' ? 'universal' : platform, provider);
+    return eligible(row, kind === 'clay' ? 'universal' : platform, provider) && preExportGuard(row, stop);
   });
   if (kind === 'quarantine') return {
     headers: ['Email', 'Company', 'Mailbox_Type', 'Catch_All_Risk_100', 'Review_Reason'],
@@ -68,6 +87,8 @@ export function buildExport(rows, kind, includeCompanies, platform = 'instantly'
   const headers = [...(kind === 'instantly' ? columnNames : platformHeaders.universal).slice(0, 6)];
   const extraHeaders = { opener: kind === 'instantly' ? columnNames[6] : 'Opener', source: 'source_url', title: 'job_title', id: 'cyberlead_contact_id' };
   headers.push(...extra.map((key) => extraHeaders[key]));
+  const includeStatus = kind === 'review' || segments.some(row => row.verified);
+  if (includeStatus) headers.push('Email Status');
   if (kind === 'review') headers.push('Review_Reason');
   if (kind === 'clay') {
     headers[3] = 'Clean_Company_Name';
@@ -81,16 +102,15 @@ export function buildExport(rows, kind, includeCompanies, platform = 'instantly'
       if (key === 'company' && kind === 'clay') return row.normalizedCompany;
       return row.data[key] ?? '';
     });
+    if (includeStatus) line.push(row.catchAll ? 'catch_all' : row.verified ? 'verified' :
+      row.signals?.review ? 'risky' : '');
     if (kind === 'review') line.push(row.reasons.join('; '));
     if (kind === 'clay') line.push('Contact');
     return line;
   });
   if (kind === 'clay' && includeCompanies) {
-    const exportedDomains = new Set(segments.map((row) => row.websiteDomain || row.dedupDomain));
-    for (const row of rows) {
-      if (row.status !== 'Manual Review' || !row.websiteDomain || !row.companyValid || exportedDomains.has(row.websiteDomain)) continue;
-      exportedDomains.add(row.websiteDomain);
-      data.push(['', '', '', row.normalizedCompany, row.websiteDomain, '', ...extra.map(() => ''), 'Company']);
+    for (const row of companyOnlyRows(rows, segments)) {
+      data.push(['', '', '', row.normalizedCompany, row.websiteDomain, '', ...extra.map(() => ''), ...(includeStatus ? [''] : []), 'Company']);
     }
   }
   return { headers, data };
@@ -100,7 +120,11 @@ export function checkedCSV(Papa, { headers, data }) {
   if (!data.length) throw new Error('This export has no matching records.');
   const original = [headers, ...data];
   const dangerous = /^[=+\-@\t\r\n]/;
-  const safe = original.map((row) => row.map((value) => dangerous.test(value) ? "'" + value : value));
+  const safe = original.map((row) => row.map((value, i) => {
+    // Preserve simple signed mailbox names without allowing spreadsheet expressions.
+    const mailbox = /^email$/i.test(headers[i]) && /^[+-][a-z0-9._-]+@[a-z0-9.-]+$/i.test(value);
+    return !mailbox && dangerous.test(value) ? "'" + value : value;
+  }));
   const csv = '\uFEFF' + Papa.unparse(safe, { delimiter: ',', newline: '\r\n', quotes: true });
   const parsed = Papa.parse(csv, { delimiter: ',', newline: '\r\n', skipEmptyLines: false, dynamicTyping: false });
   if (parsed.errors.length || parsed.data.length !== original.length) throw new Error('CSV integrity check failed: unexpected row count or parse error.');

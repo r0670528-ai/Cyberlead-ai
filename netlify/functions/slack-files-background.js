@@ -1,6 +1,6 @@
 import { fileMessage, verifiedRequest } from './slack.js';
 import { account, watermark } from '../lib/bot-access.js';
-import { auditCSV, checkFile, downloadCSV, InputError } from '../lib/bot-engine.js';
+import { auditUpload, checkFile, InputError } from '../lib/bot-engine.js';
 
 const token = () => 'Bearer '+process.env.SLACK_BOT_TOKEN.trim();
 async function slack(method, fields, form=false) {
@@ -49,8 +49,7 @@ export const handler = async event => {
     checkFile(file);
     const url = new URL(file.url_private_download || file.url_private);
     if (url.origin!=='https://files.slack.com') throw new Error('Invalid download host');
-    const contents = await downloadCSV(url,{Authorization:token()});
-    const result = await auditCSV(contents,tier,message.text);
+    const result = await auditUpload(url,{Authorization:token()},tier,message.text);
     const report = watermark('\x60\x60\x60'+result.summary+'\x60\x60\x60',tier);
     if (!result.files.length) await reply(report);
     else {

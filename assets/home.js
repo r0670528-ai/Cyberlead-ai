@@ -10,6 +10,22 @@ const blocked = suppression(['jamie@harbor.example']);
 const byId = (id) => document.getElementById(id);
 let repaired = false;
 
+function showThreat() {
+  const label = byId('threat-level');
+  const detail = byId('threat-detail');
+  try {
+    const last = JSON.parse(sessionStorage.getItem('cyberlead:threat:v32'));
+    if (['Low','Moderate','High','Critical'].includes(last?.level)) {
+      label.textContent = label.dataset.threat = last.level;
+      detail.textContent = last.detail;
+      return;
+    }
+  } catch { /* No previous audit available in this tab. */ }
+  label.textContent = '—';
+  detail.textContent = 'Load a CSV or check sender DNS in the auditor.';
+}
+window.addEventListener('pageshow', showThreat);
+
 function renderDemo(focusId) {
   const input = demo.map((row) => [...row]);
   if (repaired) input[1][4] = neutralOpener;
@@ -38,9 +54,9 @@ function renderDemo(focusId) {
   const ready = rows.filter(({ status }) => status === 'Ready').length;
   const held = rows.length - ready;
   const estimate = estimateClay(rows.filter(({ status }) => status === 'Excluded').length, 3, 0.01, 0.02);
-  byId('demo-estimate').textContent = ready + ' of 3 Ready · ' + held * 3 +
+  byId('demo-estimate').textContent = 'Pre-Flight Estimate · ' + ready + ' of 3 Ready · ' + held * 3 +
     ' credits held from the first pass · ' + estimate.credits + ' estimated credits avoided on excluded rows.';
-  byId('case-roi').textContent = estimate.roi.toFixed(0) + '% modeled ROI in the sample · ' + estimate.credits +
+  byId('case-roi').textContent = 'Pre-Flight Estimate · ' + estimate.roi.toFixed(0) + '% modeled ROI in the sample · ' + estimate.credits +
     ' excluded-row credits at $0.01 per credit and a $0.02 audit cost. Project cards above show measured scope.';
   if (focusId) byId(focusId)?.focus({ preventScroll: true });
 }

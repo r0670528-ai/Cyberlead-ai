@@ -1,19 +1,15 @@
 #ember-companion {
   --size: 92px;
-  position: fixed;
-  z-index: 3;
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(12px, env(safe-area-inset-bottom));
-  width: 28px;
-  height: 28px;
+  width: 40px;
+  height: 40px;
   border: 0;
   padding: 0;
   background: none;
 }
 #ember-companion .sentinel {
   position: absolute;
-  bottom: 3px;
-  right: 4px;
+  bottom: 14px;
+  right: 10px;
   width: var(--size);
   height: var(--size);
   overflow: visible;
@@ -37,9 +33,10 @@
 .drop.ember-dock .upload-icon { visibility: hidden }
 .has-csv .drop .upload-icon { width: 60px; height: 46px; padding: 12px 19px }
 #ember-companion[data-state=idle].reading .sentinel { opacity: .12 }
-.auditor-page #workspace { padding-bottom: 110px }
+.nav-open #ember-companion { visibility: hidden }
+.auditor-page #workspace { padding-bottom: calc(var(--ember-bottom) + 110px) }
 @media (max-width: 710px) {
-  #ember-companion { --size: 66px; right: 6px; bottom: max(6px, env(safe-area-inset-bottom)) }
+  #ember-companion { --size: 66px }
   #workspace:focus-within:has(:is(select,input,textarea):focus) + #ember-companion[data-state=idle] .sentinel { opacity: .12 }
 }
 @media (prefers-reduced-motion: reduce) {

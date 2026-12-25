@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import { account, watermark } from '../lib/bot-access.js';
-import { auditCSV, checkFile, command, downloadCSV, execute, InputError } from '../lib/bot-engine.js';
+import { auditUpload, checkFile, command, execute, InputError } from '../lib/bot-engine.js';
 
 const HELP = [
+  'Добавьте Email Status с результатом проверки. Без подтверждения или проверенной MX-записи контакт останется на ручной проверке.',
   'Отправьте CSV-файл в личном чате. Укажите Instantly или Smartlead в подписи, либо получите оба формата.',
   'Файл обрабатывается на сервере бота. Для проверки MX используются только домены. Для локальной обработки откройте веб-аудитор.',
   '/check текст письма или опенер',
@@ -81,8 +82,7 @@ async function sendAudit(chatId, message, tier) {
   const file = await telegramRequest('getFile',{file_id:doc.file_id});
   const path = file?.file_path;
   if (!path || !/^[\w./-]+$/.test(path) || path.includes('..')) throw new Error('Invalid file path');
-  const text = await downloadCSV('https://api.telegram.org/file/bot'+process.env.TELEGRAM_BOT_TOKEN.trim()+'/'+path);
-  const {summary,files} = await auditCSV(text,tier,message.caption);
+  const {summary,files} = await auditUpload('https://api.telegram.org/file/bot'+process.env.TELEGRAM_BOT_TOKEN.trim()+'/'+path,{},tier,message.caption);
   await sendMessage(chatId,watermark('<pre>'+htmlEscape(summary)+'</pre>',tier));
   for (const file of files) {
     const form = new FormData();

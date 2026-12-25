@@ -34,27 +34,38 @@ const LaunchQA = (() => {
     const blocked = new Set(saved.blocked);
     const emails = new Set(saved.emails);
     const domains = new Set(saved.domains);
-    for (const [id, profile, email, hadOpener] of saved.approved) {
+    const seen = new Set();
+    for (const [position, [id, profile, email, hadOpener]] of saved.approved.entries()) {
+      const contact = { email, hadOpener, position };
       for (const key of [id && '0:' + id, profile && '1:' + profile, '2:' + email].filter(Boolean)) {
-        original.set(key, original.has(key) ? null : { email, hadOpener });
+        original.set(key, original.has(key) ? null : contact);
       }
     }
     for (const keys of incomingKeys) {
       for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    return incoming.map((row, index) => {
+    const diff = incoming.map((row, index) => {
       const keys = incomingKeys[index];
       const email = row.email.toLowerCase();
-      const before = keys.map((key) => counts.get(key) === 1 && original.get(key)).find(Boolean);
+      const matches = new Set(keys.map(key => original.get(key)).filter(Boolean));
+      const before = keys.map(key => counts.get(key) === 1 && original.get(key)).find(Boolean);
       const issues = [];
+      if (keys.some(key => counts.get(key) > 1 || original.get(key) === null)) issues.push('Duplicate contact identifier');
+      if (matches.size > 1) issues.push('Conflicting identifiers');
+      if (before) seen.add(before.position);
+      else if (!matches.size) issues.push('Not in approved baseline');
       if (keys.some((key) => blocked.has(key)) || emails.has(email) ||
           [audit.domain(row.website), email.split('@')[1]?.replace(/^www\./, '')].some((host) => domains.has(host))) {
         issues.push('Previously blocked contact');
       }
       if (before?.email !== undefined && before.email !== email) issues.push('Email changed');
       if (before?.hadOpener && !row.opener) issues.push('Personalization missing');
-      return { index, issues, matched: Boolean(before) };
+      return { index, issues, matched: Boolean(before) && matches.size === 1 };
     });
+    saved.approved.forEach((_, position) => {
+      if (!seen.has(position)) diff.push({ position, matched:false, issues:['Approved contact missing from import'] });
+    });
+    return diff;
   }
 
   function reviewSample(rows, limit = 12) {

@@ -1,4 +1,4 @@
-import { breakdown, bounceWeight } from './complianceShield.js';
+import { breakdown, bounceWeight, flightScore } from './complianceShield.js';
 
 // Never interpolate source strings into a client file. Only the initial, validated
 // host and a normalized job category cross the masking boundary.
@@ -12,7 +12,7 @@ function mask(row) {
 }
 
 export function flight({id, date, total, selected, platform, sample, hold}) {
-  const score = total ? Math.round(selected.length / total * 100) : 0;
+  const score = flightScore(selected.length, total);
   const risk = selected.length ? selected.reduce((sum,row) => sum + bounceWeight(row), 0) / selected.length : null;
   const status = hold ? 'HOLD' : !selected.length ? 'NO ELIGIBLE LEADS' : 'PRE-FLIGHT CHECKED';
   return {
@@ -42,6 +42,7 @@ export function approvalReceipt(summary, approver, timestamp) {
 
 const escape = text => String(text).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 export function cardHTML(card, proof = false) {
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
   const title = proof ? 'Client Safe-Proof Preview' : 'CyberLead Flight Pass';
   const body = passLines(card).map((line,i) => i === 0 ? '<h1>' + escape(line) + '</h1>' :
     '<p>' + escape(line) + '</p>').join('');
@@ -49,7 +50,7 @@ export function cardHTML(card, proof = false) {
     <label>Approver name<input required maxlength="80" autocomplete="off"></label>
     <button id="approve">Approve Campaign Launch ✅</button>
     <p role="status">Approval generates a local receipt. Return it to the agency to share your decision.</p>
-    <script>
+    <script nonce="${nonce}">
     const formatReceipt = ${approvalReceipt.toString()};
     document.querySelector('button').onclick = () => {
       const field = document.querySelector('input');
@@ -64,8 +65,8 @@ export function cardHTML(card, proof = false) {
     };
     </script>` : '';
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-  <title>${title}</title><style>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'">
+  <title>${title}</title><style nonce="${nonce}">
   *{box-sizing:border-box}body{margin:0 auto;padding:24px 12px;max-width:620px;background:#0d1117;color:#e6edf3;font:14px/1.5 ui-monospace,Consolas,monospace}
   main{padding:clamp(16px,5vw,32px);border:1px solid #30363d;background:#161b22;border-radius:9px}
   h1{font:650 24px system-ui;margin-top:0}h2{font:600 16px system-ui}p{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}

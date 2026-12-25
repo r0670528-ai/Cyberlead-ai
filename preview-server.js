@@ -2,18 +2,13 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-const files = new Map([
-  ['/', 'index.html'], ['/auditor', 'auditor/index.html'], ['/auditor/', 'auditor/index.html'],
-  ['/styles.css', 'styles.css'], ['/favicon.svg', 'favicon.svg'],
-  ...['app.js', 'qa.js', 'workspace.js', 'core/auditorEngine.js', 'core/csv.js', 'core/dns.js', 'core/spamShield.js',
-    'assets/ember.css', 'assets/mascot.css', 'assets/mascot.js', 'assets/home.js',
-    'assets/motion.js', 'assets/intro.js', 'auditor/companion.js', 'auditor/companion.css',
-    'core/platformAdapter.js', 'core/complianceShield.js', 'core/proof.js', 'core/rules/complianceRules.json',
-    'auditor/pro.js', 'auditor/pro.css', 'auditor/bootstrap.js', 'auditor/v25.js', 'auditor/shell.js',
-    ...['inter', 'jetbrains-mono'].flatMap(font => ['latin', 'cyrillic'].map(lang =>
-      'assets/fonts/' + font + '-' + lang + '.woff2')),
-  ].map((file) => ['/' + file, file]),
-]);
+import { files } from './static-files.js';
+
+// Mirror Netlify's global static headers, including directives unavailable in meta.
+const config = await readFile(new URL('./netlify.toml', import.meta.url), 'utf8');
+const section = config.split('[headers.values]')[1].split(/\r?\n\[/)[0];
+const headers = Object.fromEntries([...section.matchAll(/^\s*([\w-]+)\s*=\s*"([^"]+)"\s*$/gm)]
+  .map(([, name, value]) => [name,value]));
 const types = { json: 'application/json; charset=utf-8', html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const port = Number(process.env.CYBERLEAD_PREVIEW_PORT || 4185);
 
@@ -39,11 +34,12 @@ createServer(async (request, response) => {
   try {
     const data = await readFile(fileURLToPath(new URL(file, import.meta.url)));
     response.writeHead(200, {
-      'Content-Type': types[file.split('.').at(-1)],
+      ...headers,
+      'Content-Type': types[file.split('.').at(-1)] || (file.endsWith('.png') ? 'image/png' : 'text/plain; charset=utf-8'),
       'Cache-Control': 'no-store',
       'X-Robots-Tag': 'noindex',
     }).end(request.method === 'HEAD' ? undefined : data);
   } catch { response.writeHead(404).end('Not found'); }
 }).listen(port, '127.0.0.1', () => {
-  console.log('CyberLead v3.0 preview: http://127.0.0.1:' + port);
+  console.log('CyberLead v3.2 preview: http://127.0.0.1:' + port);
 });

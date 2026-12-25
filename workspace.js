@@ -1,5 +1,6 @@
 'use strict';
 
+const ACTIVE_PROFILE_KEY = 'cyberlead:active-profile:v31';
 const PROFILE_KEY = 'cyberlead:profiles:v2';
 const BASELINE_KEY = 'cyberlead:baseline:v2:';
 const PRIVATE_FILTER_KEY = 'cyberlead:blocklist:v2:';
@@ -40,7 +41,7 @@ function campaignHeld() {
 }
 
 function exportsPaused() {
-  return Boolean(AgencySettings.loadError || state.loadingStop || state.stopError || mxJob);
+  return Boolean(state.catchError || AgencySettings.loadError || state.workspaceError || state.loadingStop || state.stopError || mxJob);
 }
 
 function resetWorkspaceImport() {
@@ -140,7 +141,7 @@ function loadIncident(scenario) {
   if (scenario !== 'evidence') rows[0][6] = '';
   if (scenario === 'template') rows[1][6] = 'Hi {{first_name, congratulations on the launch.';
   const suppression = scenario === 'suppression' ? DEMO_STOP : [];
-  parseLeadCSV(csvEngine.unparse([DEMO_HEADERS, ...rows]), names[scenario], { sample: true, suppression });
+  parseLeadCSV(csvEngine.unparse([[...DEMO_HEADERS, 'Email Status'], ...rows.map(row => [...row, 'verified'])]), names[scenario], { sample: true, suppression });
   byId('scenario-note').textContent = scenario === 'suppression'
     ? 'The merged file brought back an opted-out contact. The blocklist caught it before export.'
     : scenario === 'template' ? 'The opener contains an unclosed merge variable. Try replacing it before export.'
@@ -159,7 +160,7 @@ function workspaceProfiles() {
 function readProfile(profile) {
   if (profile?.version !== 2 || typeof profile.name !== 'string' || !profile.name.trim()) throw new Error('Choose a CyberLead v2 JSON profile.');
   const options = profile.options ?? {};
-  const defaults = { normalize: true, 'clean-first': true, 'clean-company': true };
+  const defaults = { normalize: true, 'clean-first': true, 'clean-company': true, 'strict-verification': Shield.rules.strictVerification };
   const mapping = Object.fromEntries(Audit.fields.flatMap(({ key }) => {
     const entry = profile.mapping?.[key];
     if (entry === null) return [[key, null]];
@@ -260,9 +261,9 @@ function persistRules() {
       const profile = profiles.find(entry => entry.id === profileId);
       if (!profile) throw new Error('Workspace unavailable');
       Object.assign(profile, { options, cap });
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profiles));
+      saveLocal(PROFILE_KEY, JSON.stringify(profiles));
     } else {
-      localStorage.setItem(DEFAULT_RULES_KEY, JSON.stringify({ options, cap }));
+      saveLocal(DEFAULT_RULES_KEY, JSON.stringify({ options, cap }));
     }
     status('preferences-status', 'Saved locally');
   } catch { status('preferences-status', 'Rules applied for this session only.', true); }
@@ -272,7 +273,7 @@ function persistSuppression() {
   const { emails, domains } = Audit.suppression([...state.pastedStop, ...state.importedStop]);
   try {
     // Store only validated tokens, never the source file or unrelated CSV columns.
-    localStorage.setItem(PRIVATE_FILTER_KEY + (profileId || 'default'), JSON.stringify([...emails, ...domains]));
+    saveLocal(PRIVATE_FILTER_KEY + (profileId || 'default'), JSON.stringify([...emails, ...domains]));
     const count = emails.size + domains.size;
     status('list-save-status', format(count) + (count === 1 ? ' unique entry' : ' unique entries') + ' saved locally.');
   } catch {
@@ -281,8 +282,11 @@ function persistSuppression() {
 }
 
 function selectWorkspace(id) {
-  const saved = parseStored(PRIVATE_FILTER_KEY + (id || 'default'), []);
+  const saved = parseStored(PRIVATE_FILTER_KEY + (id || 'default'), id ? null : []);
   if (!Array.isArray(saved) || saved.some(entry => typeof entry !== 'string')) throw new Error('Cannot read this workspace’s suppression list.');
+  if ((localStorage.getItem(ACTIVE_PROFILE_KEY) || '') !== id) saveLocal(ACTIVE_PROFILE_KEY, id);
+  state.workspaceError = false;
+  status('storage-warning', '');
   profileId = id;
   byId('warm-bounce').value = byId('shield-bounce').value = '';
   byId('dns-domain').value = '';
@@ -310,14 +314,19 @@ function saveProfile(profile, isImport = false) {
   const id = isImport ? makeWorkspaceId() : profileId || makeWorkspaceId();
   const profiles = workspaceProfiles().filter((entry) => entry.id !== id);
   if (profiles.length >= Shield.rules.maxProfiles) throw new Error('This browser already has 25 clients. Select a saved workspace to update it.');
-  if (!isImport) {
+  if (isImport) {
+    saveLocal(PRIVATE_FILTER_KEY + id, '[]');
+  } else {
     if (state.loadingStop || state.stopError) throw new Error('Resolve the blocklist upload before saving a workspace.');
     const stop = Audit.suppression([...state.pastedStop, ...state.importedStop]);
-    localStorage.setItem(PRIVATE_FILTER_KEY + id, JSON.stringify([...stop.emails, ...stop.domains]));
+    saveLocal(PRIVATE_FILTER_KEY + id, JSON.stringify([...stop.emails, ...stop.domains]));
   }
-  localStorage.setItem(PROFILE_KEY, JSON.stringify([...profiles, { ...profile, id }]));
+  saveLocal(PROFILE_KEY, JSON.stringify([...profiles, { ...profile, id }]));
   if (isImport) selectWorkspace(id);
-  else profileId = id;
+  else {
+    saveLocal(ACTIVE_PROFILE_KEY, id);
+    profileId = id;
+  }
   refreshProfiles();
   applyProfile(profile);
 }
@@ -365,11 +374,13 @@ async function compareFile(file) {
     const summary = document.createElement('p');
     summary.textContent = format(issues.length) + ' rows with discrepancies · ' +
       format(diff.filter((row) => row.matched).length) + ' matched to the approved set · ' +
-      format(diff.filter((row) => !row.matched).length) + ' unmatched.';
+      format(diff.filter((row) => !row.matched && row.index != null).length) + ' unmatched · ' +
+      format(diff.length - records.length) + ' missing from import.';
+    const locationLabel = row => row.index == null ? 'Baseline entry ' + (row.position + 1) : 'CSV row ' + (row.index + 2);
     const list = document.createElement('ul');
     for (const row of issues.slice(0, 25)) {
       const item = document.createElement('li');
-      item.textContent = 'CSV row ' + (row.index + 2) + ': ' + row.issues.join(', ');
+      item.textContent = locationLabel(row) + ' — ' + row.issues.join(', ');
       list.append(item);
     }
     result.append(summary, list);
@@ -379,8 +390,8 @@ async function compareFile(file) {
       button.className = 'button secondary';
       button.textContent = 'Download all discrepancies';
       button.addEventListener('click', () => {
-        const checked = Audit.checkedCSV(csvEngine, { headers: ['CSV Row', 'Discrepancies'],
-          data: issues.map(({ index, issues }) => [String(index + 2), issues.join('; ')]) });
+        const checked = Audit.checkedCSV(csvEngine, { headers: ['Location', 'Discrepancies'],
+          data: issues.map(row => [locationLabel(row), row.issues.join('; ')]) });
         downloadBlob(new Blob([checked.csv], { type: 'text/csv;charset=utf-8' }), 'cyberlead-import-diff.csv');
       });
       result.append(button);
@@ -403,7 +414,7 @@ function launchPack() {
   if (exportsPaused() || campaignHeld()) return;
   const platform = byId('platform').value;
   const provider = byId('provider-filter').value;
-  const { csv, rows } = Audit.checkedCSV(csvEngine, Audit.buildExport(state.rows, 'instantly', false, platform, provider));
+  const { csv, rows } = Audit.checkedCSV(csvEngine, guardedCampaign(platform, provider));
   const reasons = new Map();
   for (const row of state.rows) {
     for (const reason of row.reasons) {
@@ -627,7 +638,7 @@ byId('import-profile').addEventListener('change', async (event) => {
 });
 byId('save-snapshot').addEventListener('click', () => {
   try {
-    localStorage.setItem(baselineKey(), JSON.stringify(LaunchQA.snapshot(state.rows, currentSuppression())));
+    saveLocal(baselineKey(), JSON.stringify(LaunchQA.snapshot(state.rows, currentSuppression())));
     refreshBaseline();
   } catch (error) { status('snapshot-status', storageError(error), true); }
 });

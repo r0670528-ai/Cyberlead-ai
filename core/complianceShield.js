@@ -36,12 +36,80 @@ export function importedMX(value) {
   return { ...mxResult({ status: 'ok', records: hosts.map(host => '10 ' + host) }), imported: true };
 }
 
-export function assessContact(raw, email, mx, now) {
+// Inspect every source column. Changing the visible mapping cannot erase a veto.
+const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
+const vendors = /(?:prospeo|apollo(?:io)?|zerobounce|neverbounce|hunter(?:io)?|snov(?:io)?|^zb)/g;
+const negative = new Set(['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound',
+  'donotmail','donotcontact','donotemail','dnc','spamtrap','abuse','disposable','unsubscribed','unsubscribe',
+  'optout','optedout','suppressed','blocked','blacklisted','invalidemail','spamcomplaint']);
+const uncertain = new Set(['risky','unknown','unverified','unverifiable','notverified','inconclusive','uncertain','pending']);
+const positive = new Set(['valid','verified','deliverable','safe']);
+const yes = new Set(['yes','y','true','1','on','x']);
+const no = new Set(['no','n','false','0','off','none']);
+const catchAllToken = token => /^(?:catch|accept)all(?:domain)?$/.test(token);
+
+export function safetyColumns(headers) {
+  const result = { statuses: [], flags: [], catchAll: [], review: [], complaints: [] };
+  headers.forEach((header, i) => {
+    const full = normalize(header);
+    const key = full.replace(vendors, '').replace(/\d+$/, '');
+    const flag = key.replace(/^(?:contact|email|person|is)+/, '');
+    if (['spamtrap','abuse','spamcomplaint'].includes(flag)) result.complaints.push(i);
+    if (negative.has(flag) || /^(?:unsubscribedat|optedoutat|optoutdate|unsubscribedate)$/.test(flag)) result.flags.push(i);
+    else if (catchAllToken(flag) || flag === 'allaccepting') result.catchAll.push(i);
+    else if (['reviewreason','cyberleadreview','cyberleadstatus','mailboxtype','quarantinereason'].includes(key)) result.review.push(i);
+    else if (['emailtype','emailverificationstate','emailvalidatorstatus','emailverifierstatus','emailvalidationresult','emaildeliverabilityresult'].includes(key)) result.statuses.push(i);
+    else if (/^(?:(?:work|business|primary|person|contact)?email\d*)?(?:status|substatus|result|validity|verification|validation|deliverability|verificationstatus|validationstatus|verificationresult|validationresult|deliverabilitystatus)$/.test(key) ||
+      (full !== key && key === '')) result.statuses.push(i);
+  });
+  return result;
+}
+
+export function verificationSignals(cells, columns, mapped, strict = false) {
+  const values = (columns?.statuses ?? []).map(i => cells[i]);
+  if (mapped && !values.includes(mapped)) values.push(mapped);
+  let blocked = '', verified = false, catchAll = false, review = '';
+  let complaint = (columns?.complaints ?? []).some(i => {
+    const token = normalize(cells[i]);
+    return token && !no.has(token);
+  });
+  for (const value of values) {
+    for (const part of String(value ?? '').split(/[;,|/:()[\]]+/)) {
+      const token = normalize(part);
+      if (!token) continue;
+      if (['spamtrap','abuse','spamcomplaint'].includes(token)) complaint = true;
+      if (negative.has(token)) blocked = token;
+      else if (catchAllToken(token)) catchAll = true;
+      else if (positive.has(token)) verified = true;
+      else if (uncertain.has(token) || token === 'manualreview') review = 'Risky or unconfirmed email status';
+      else if (token === 'excluded') blocked = 'suppression';
+    }
+  }
+  for (const i of columns?.flags ?? []) {
+    const token = normalize(cells[i]);
+    if (token && !no.has(token)) blocked = 'suppression';
+  }
+  for (const i of columns?.catchAll ?? []) {
+    const token = normalize(cells[i]);
+    if (yes.has(token) || catchAllToken(token)) catchAll = true;
+  }
+  for (const i of columns?.review ?? []) {
+    const text = String(cells[i] ?? '').trim();
+    if (!text || /^(?:ready|safe|valid|normal|personal|false|no|0)$/i.test(text)) continue;
+    if (/catch[\s_-]*all|accept[\s_-]*all/i.test(text)) catchAll = true;
+    if (['spamtrap','abuse','spamcomplaint'].includes(normalize(text))) complaint = true;
+    if (negative.has(normalize(text)) || /^excluded$/i.test(text)) blocked = 'suppression';
+    else review = 'Unresolved review or quarantine on reimport';
+  }
+  if (strict && !verified && !review && !catchAll) review = 'Missing or unrecognized verification status';
+  return { blocked, verified, catchAll, review, complaint };
+}
+
+export function assessContact(raw, email, mx, now, signals = verificationSignals([], null, raw.verification)) {
   const role = roles.has(email.split('@')[0].split('+')[0].replace(/[._-]/g, ''));
-  const catchAll = /^(?:true|yes|1)$/i.test(raw.catchAll) || [raw.catchAll, raw.verification].some(value =>
-    /^(?:catch|accept)[\s_-]*all(?:\s+domain)?$/i.test(value));
-  const verified = /^(valid|verified|deliverable)$/i.test(raw.verification);
-  const knownBad = /^(?:invalid|undeliverable|hard[ _-]?bounce[d]?|bounced|mailbox not found)$/i.test(raw.verification);
+  const catchAll = signals.catchAll || yes.has(normalize(raw.catchAll)) || catchAllToken(normalize(raw.catchAll));
+  const verified = signals.verified && !signals.blocked && !signals.review && !catchAll;
+  const knownBad = Boolean(signals.blocked);
   const domainSignal = [raw.domainStatus, raw.verification].join(' ');
   const parked = /\b(?:parked|domain for sale|parking page)\b/i.test(domainSignal) && !/\bnot parked\b/i.test(domainSignal);
   const dead = /\b(?:nxdomain|dead|expired domain|domain expired|null mx|domain not found|nonexistent)\b/i.test(domainSignal) ||
@@ -51,6 +119,31 @@ export function assessContact(raw, email, mx, now) {
   const catchScore = catchAll ? Math.min(100, 50 + 20 * Number(role) + 15 * Number(stale) +
     15 * Number(mx?.status !== 'found') + 10 * Number(!raw.linkedin)) : null;
   return { role, catchAll, catchScore, quarantine: role || catchAll, verified, knownBad, parked, dead, stale };
+}
+
+export function flightScore(selected, total) {
+  if (!total || !selected) return 0;
+  return selected === total ? 100 : Math.min(99, Math.round(100 * selected / total));
+}
+
+// Recheck the original safety decision, fresh verification fields and active
+// suppression lists at the platform boundary. A changed status alone never clears a hold.
+export function preExportGuard(row, stop) {
+  if (row.previousCatchAll && (!row.catchAllConfirmed || !row.verified)) return false;
+  if (row.status !== 'Ready' || row.code || row.reasons?.length || row.quarantine ||
+      row.knownBad || row.hardFailure || row.dead || row.parked || row.stale || row.role ||
+      row.catchAll || row.signals?.blocked || row.signals?.review || !row.emailDomain ||
+      !row.raw || row.raw.email.toLowerCase() !== row.data.email ||
+      (row.mx && row.mx.status !== 'found') || (row.requireMX && !row.mx)) return false;
+  for (const value of [row.raw.verification, row.data.verification]) {
+    const current = verificationSignals([], null, value);
+    if (current.blocked || current.review || current.catchAll) return false;
+  }
+  if (row.strictVerification && !row.verified) return false;
+  if (row.raw.catchAll !== row.data.catchAll || yes.has(normalize(row.raw.catchAll)) ||
+      catchAllToken(normalize(row.raw.catchAll))) return false;
+  return !stop?.emails.has(row.data.email) && !stop?.domains.has(row.emailDomain.replace(/^www\./, '')) &&
+    !stop?.domains.has(row.websiteDomain);
 }
 
 export function validFallback(value) {
@@ -109,6 +202,30 @@ export function impact(rows, perRow, unit, catchRate = risk.catchAll) {
 
 export function bounceHold(observed) {
   return observed !== null && (!Number.isFinite(observed) || observed < 0 || observed >= rules.bounceLimit);
+}
+
+// Local, pre-send heuristic. Unknown DNS is not evidence of a missing record.
+export function threatLevel(rows, dns, observed, catchRate = risk.catchAll) {
+  let flagged = 0, weight = 0;
+  for (const row of rows) {
+    if (row.signals?.complaint || ['spamtrap','abuse','spamcomplaint'].includes(row.signals?.blocked)) flagged++;
+    weight += bounceWeight(row, catchRate);
+  }
+  const share = mean(100 * flagged, rows.length);
+  const modeled = mean(weight, rows.length);
+  const measured = Number.isFinite(observed) && observed >= 0 && observed <= 100 ? observed : null;
+  const rate = Math.max(modeled, measured ?? 0);
+  const missing = ['spf','dmarc'].filter(key => dns?.[key]?.status === 'missing');
+  const known = rows.length || measured !== null || ['spf','dmarc'].some(key =>
+    ['ok','missing','warning'].includes(dns?.[key]?.status));
+  const severity = Math.max(rate >= 5 ? 3 : rate >= rules.bounceLimit ? 2 : rate >= 1 ? 1 : 0,
+    share >= 1 ? 3 : share >= 0.1 ? 2 : flagged ? 1 : 0);
+  const level = known ? ['Low','Moderate','High','Critical'][Math.min(3, severity + missing.length)] : null;
+  const details = [];
+  if (rows.length) details.push('Spamtrap / abuse ' + flagged + '/' + rows.length, 'Raw bounce estimate ' + modeled.toFixed(2) + '%');
+  if (measured !== null) details.push('Observed ' + measured + '%');
+  for (const key of ['spf','dmarc']) details.push(key.toUpperCase() + ' ' + (dns?.[key]?.status || 'unchecked'));
+  return { level, flagged, share, modeled, measured, missing, detail: details.join(' · ') };
 }
 
 // First touches only. A cumulative rate avoids resetting the risk at midnight.

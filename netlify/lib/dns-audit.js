@@ -34,16 +34,18 @@ export async function auditDomain(domain, { timeout = 1100, tries = 1, deadlineM
   }
 }
 
-// Resolve only domains without imported MX evidence. Leave timeouts unchecked.
-export async function recipientMX(domains) {
+// A timed-out domain stays absent from the result and is held by mxApplied.
+export async function recipientMX(domains, signal) {
   const results = new Map();
   if (!domains.size) return results;
   const resolver = new Resolver({timeout:900,tries:1});
   const deadline = Date.now()+2600;
   const timer = setTimeout(()=>resolver.cancel(),2600);
+  const cancel = () => resolver.cancel();
+  signal?.addEventListener('abort', cancel, {once:true});
   const hosts = domains.values();
   async function worker() {
-    while (Date.now()<deadline) {
+    while (!signal?.aborted && Date.now()<deadline) {
       const domain = hosts.next().value;
       if (!domain) break;
       const mx = mxResult(await resolve(resolver,domain,'MX'));
@@ -53,5 +55,8 @@ export async function recipientMX(domains) {
   try {
     await Promise.all(Array.from({length:Math.min(domains.size,10)},worker));
     return results;
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort',cancel);
+  }
 }

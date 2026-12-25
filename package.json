@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node publish-static.js",
+    "test:release": "node publish-static.js && node --test tests/release.test.js",
     "preview": "node preview-server.js",
-    "test": "node --test tests/layer3.test.js tests/motion.test.js"
+    "test": "node --test tests/layer3.test.js tests/motion.test.js tests/stability.test.js tests/hardening.test.js tests/static.test.js"
   },
   "dependencies": {
     "@netlify/blobs": "10.7.13"

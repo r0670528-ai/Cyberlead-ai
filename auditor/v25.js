@@ -4,10 +4,12 @@ const seedInputs = ['seed-google', 'seed-microsoft', 'seed-yandex'].map(byId);
 const warmInputs = ['warm-active', 'warm-pause', 'warm-last', 'warm-target', 'warm-bounce'].map(byId);
 const copyInput = byId('shield-copy');
 let copyReport = null;
+let pilotApproved = false;
 let agencyLogo = '';
 
 
 function resetSeeds() {
+  pilotApproved = false;
   if (seedInputs.some(({ value }) => value)) {
     for (const input of seedInputs) input.value = '';
     byId('seed-note').textContent = 'Retest after changing the campaign copy or sending domain.';
@@ -48,6 +50,9 @@ function updateDiagnostics() {
   const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : campaignRows().length, dns, copy: copyReport, warmup, target, seeds });
   result.checks.push({ label: 'Observed bounce rate below 2%', pass: observedBounce() !== null && !campaignHeld() });
   result.approved = result.checks.every(check => check.pass);
+  pilotApproved = result.approved;
+  byId('approval-help').hidden = pilotApproved;
+  globalThis.refreshFlight?.();
   byId('seed-count').textContent = seeds.filter(s => s === 'inbox').length + ' of 3 inboxes reached';
   const badge = byId('launch-approval');
   badge.textContent = result.approved ? 'Approved for pilot' : 'Review required';
@@ -102,6 +107,7 @@ for (const input of seedInputs) input.addEventListener('change', () => {
 });
 byId('dns-domain').addEventListener('input', () => {
   globalThis.lastSendingAudit = null;
+  globalThis.renderThreat?.();
   resetSeeds();
   updateDiagnostics();
 });
@@ -113,7 +119,7 @@ function refreshAgency() {
   const { emails, domains } = Audit.suppression(AgencySettings.blocklist);
   byId('agency-block-count').textContent = format(emails.size + domains.size);
   const count = state.rows.length;
-  const score = count ? Math.round((state.counts?.Ready ?? 0) / count * 100) : null;
+  const score = count ? Shield.flightScore(state.counts?.Ready ?? 0, count) : null;
   byId('agency-score').textContent = (score ?? '—') + ' / 100';
   byId('readiness-value').textContent = (score ?? 0) + '%';
   byId('readiness').style.setProperty('--ready', (score ?? 0) + '%');
@@ -143,10 +149,7 @@ byId('agency-block-file').addEventListener('change', async (event) => {
   try {
     if (file.size > 1000000) throw new Error('Choose a CSV or TXT file under 1 MB.');
     const text = await file.text();
-    const parsed = csvEngine.parse(text, { skipEmptyLines: 'greedy' });
-    const values = /\.csv$/i.test(file.name) && !parsed.errors.length ?
-      parsed.data.flatMap((row) => row.filter((cell) => !/^(?:[-a-z\s]+ )?(?:email(?: address)?|domain|website|company domain|do not contact)$/i.test(cell.trim()))) :
-      tokensFromText(text);
+    const values = Audit.readSuppression(text, file.name);
     const { emails, domains } = Audit.suppression(values);
     if (!emails.size && !domains.size) throw new Error('No email addresses or domains found.');
     agencyField.value = [agencyField.value.trim(), ...emails, ...domains].filter(Boolean).join('\n');
@@ -154,6 +157,25 @@ byId('agency-block-file').addEventListener('change', async (event) => {
   } catch (error) { status('agency-block-status', error.message, true); }
 });
 window.addEventListener('storage', (event) => {
+  if (event.key === PRIVATE_FILTER_KEY + (profileId || 'default') || event.key === null) {
+    try {
+      const entries = JSON.parse(event.newValue ?? 'null');
+      if (!Array.isArray(entries) || entries.some(value => typeof value !== 'string')) throw new Error();
+      stopJob++;
+      state.pastedStop = entries;
+      state.importedStop = [];
+      state.loadingStop = state.stopError = false;
+      byId('suppression-text').value = entries.join('\n');
+      byId('clear-suppression').hidden = true;
+      status('suppression-status', 'Client suppression updated from another tab.');
+    } catch {
+      state.workspaceError = true;
+      status('storage-warning', 'The saved suppression list is unavailable. Reopen a valid workspace before export.', true);
+    }
+    if (state.input) rerun();
+    else renderWorkspaceState();
+    return;
+  }
   if (event.key !== 'cyberlead:agency-blocklist:v25' && event.key !== null) return;
   try {
     const entries = JSON.parse(event.newValue ?? '[]');
@@ -192,7 +214,7 @@ byId('agency-logo').addEventListener('change', (event) => {
 function clientReport() {
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const name = escape(byId('agency-brand').value.trim() || 'Outbound Audit');
-  const score = Math.round((state.counts.Ready ?? 0) / state.rows.length * 100);
+  const score = Shield.flightScore(state.counts.Ready ?? 0, state.rows.length);
   const summary = ['Ready', 'Manual Review', 'Excluded'].map((label) =>
     '<tr><th scope="row">' + label + '</th><td>' + format(state.counts[label] ?? 0) + '</td></tr>').join('');
   const groups = new Map();
@@ -201,7 +223,9 @@ function clientReport() {
   }
   const reasons = [...groups].sort((a, b) => b[1] - a[1]).map(([reason, count]) =>
     '<tr><th scope="row">' + escape(reason) + '</th><td>' + format(count) + '</td></tr>').join('');
-  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>' + name +
+  const policy = "default-src 'none'; base-uri 'none'; form-action 'none'; img-src data:; style-src 'sha256-K2Ap0ZAsMd822phGgoF3VfRZzK2fPi57JknnyBruzTQ='";
+  return '<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy +
+    '"><meta name="viewport" content="width=device-width"><title>' + name +
     ' · Pre-Flight Report</title><style>body{font:16px/1.5 system-ui;color:#241d17;max-width:760px;margin:40px auto;padding:0 20px}h1{line-height:1.1}h2{margin-top:2rem}header{border-bottom:2px solid #ba670b;padding-bottom:16px}img{max-width:170px;max-height:68px;object-fit:contain}strong{font-size:2rem}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e9ded1;text-align:left;padding:8px}th{font-weight:500}tr{break-inside:avoid}@media print{body{margin:0;padding:0}}</style><header>' +
     (agencyLogo ? '<img src="' + escape(agencyLogo) + '" alt="Agency logo">' : '') + '<p>' + name +
     '</p><h1>Pre-Flight Report</h1><p>' + escape(new Date().toLocaleDateString('en-US')) + '</p></header><main><h2>Audit readiness</h2><p><strong>' +

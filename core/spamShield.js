@@ -8,6 +8,7 @@ const triggers = [
 
 export function copyIssues(text) {
   const issues = [];
+  text = text.replace(/[’‘]/g, "'").replace(/\b(403|404)\s*:\s*(?:page\s+)?/gi, '$1 ');
   if (/{{|}}/.test(text)) issues.push('Unresolved template variable');
   if (/\bas an ai\b|\b(?:could(?:n't| not)|unable to|cannot) access\b|\b(?:http|error|status)\s*[:#-]?\s*(?:403|404)\b|\b(?:403\s+forbidden|404\s+not found)\b|^\s*(?:403|404)\s*$/i.test(text)) issues.push('AI or lookup error');
   return issues;
@@ -85,6 +86,9 @@ export function makeSpintax(text) {
     }
     return part;
   }).join('');
+  const longest = value.replace(/\{\{[^{}]*\}\}/g,'Name').replace(/\{([^{}]+)\}/g, (_, group) =>
+    group.split('|').reduce((a,b) => analyzeCopy(b).words > analyzeCopy(a).words ? b : a));
+  if (analyzeCopy(longest).words > rules.maxWords) return makeSpintax('');
   return { value, replacements, generic };
 }
 

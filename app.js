@@ -5,7 +5,7 @@ const csvEngine = globalThis.Papa || OfflineCSV;
 const MAX_ROWS = 50000;
 const EXPORT_NAMES = { quarantine: 'Catch-All Quarantine', clay: 'Clay', review: 'Manual Review' };
 const PLATFORM_NAMES = Router.platforms;
-const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company'];
+const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company', 'strict-verification'];
 const SAMPLE_HEADERS = ['Person Email', 'Person First Name', 'Person Last Name', 'Company Name', 'Company Website', 'Person LinkedIn URL'];
 const SAMPLE = [
   ['ava@apex.example', 'AVA', 'CHEN', 'Smith, Jones & "Apex" Co., LLC', 'https://www.apex.example/about'],
@@ -51,6 +51,90 @@ let importJob = 0;
 let stopJob = 0;
 let dragDepth = 0;
 
+const historyKey = 'exportedCatchAllHashes';
+function catchHistory() {
+  const entries = JSON.parse(localStorage.getItem(historyKey) ?? '[]');
+  if (!Array.isArray(entries) || entries.some(key => typeof key !== 'string' || !/^[a-f0-9]{32}$/.test(key))) {
+    throw Error('Unreadable Catch-All history.');
+  }
+  return new Set(entries);
+}
+
+async function indexMailboxes(input, active) {
+  const column = input.mapping.email;
+  const hashes = await Audit.mailboxHashes(input.records, column, active);
+  if (!active() || input.mapping.email !== column) return;
+  input.mailboxHashes = hashes;
+  input.hashColumn = column;
+}
+
+function catchWarning() {
+  const rows = state.rows.filter(row => row.previousCatchAll && row.status !== 'Excluded' && !row.catchAllConfirmed);
+  const candidates = rows.filter(row => row.verified && row.reasons.length === 1 && !row.code);
+  const released = state.rows.filter(row => row.catchAllConfirmed && row.status === 'Ready').length;
+  const notices = [];
+  if (rows.length) notices.push(format(rows.length) + ' previously exported Catch-All held for review. Confirm only after reverifying the addresses.');
+  if (released) notices.push(format(released) + ' previously exported Catch-All confirmed for this import. Check for duplicate outreach before sending.');
+  byId('catch-warning').hidden = !notices.length && !state.catchError;
+  byId('catch-message').textContent = state.catchError || notices.join(' ');
+  const button = byId('confirm-catch');
+  button.hidden = !!state.catchError || !candidates.length;
+  button.onclick = () => {
+    if (!confirm('Confirm ' + candidates.length + ' reverified contacts for this import only? Other safety checks still apply.')) return;
+    for (const row of candidates) state.input.confirmedCatchAll.add(state.input.mailboxHashes.get(row.data.email));
+    rerun();
+  };
+}
+
+function refreshCatchHistory() {
+  const input = state.input;
+  if (!input) return;
+  try {
+    input.exportedCatchAllHashes = catchHistory();
+    state.catchError = '';
+  } catch {
+    state.catchError = 'Cannot read Catch-All history. Exports paused until browser storage is available.';
+  }
+  rerun();
+}
+window.addEventListener('storage', event => {
+  if (event.key === historyKey || event.key === null) refreshCatchHistory();
+});
+
+function checkCatchHistory() {
+  const known = state.input.exportedCatchAllHashes;
+  const saved = catchHistory();
+  if (saved.size !== known.size || [...saved].some(hash => !known.has(hash))) {
+    refreshCatchHistory();
+    throw Error('Catch-All export history changed. Check the updated results before downloading.');
+  }
+  return saved;
+}
+
+async function registerCatchExport(rows) {
+  const input = state.input, current = state.rows;
+  if (input.hashColumn !== input.mapping.email) await indexMailboxes(input, () => state.rows === current);
+  if (state.rows !== current || exportsPaused()) throw Error('Audit changed. Review the current results and retry.');
+  const save = () => saveCatchHashes(current, input, rows);
+  return navigator.locks ? navigator.locks.request(historyKey, save) : save();
+}
+
+function saveCatchHashes(current, input, rows) {
+  if (state.rows !== current || exportsPaused()) throw Error('Audit changed. Review the current results and retry.');
+  const saved = checkCatchHistory();
+  const hashes = new Set(rows.map(row => input.mailboxHashes.get(row.data.email)));
+  if (hashes.has(undefined)) throw Error('Unable to verify the Catch-All history. Check email mapping.');
+  const repeated = [...hashes].filter(hash => saved.has(hash)).length;
+  if (repeated && !confirm(repeated + ' Catch-All contacts have already been exported. Download this review file again? They will remain out of Ready.')) return false;
+  if (repeated < hashes.size) {
+    for (const hash of hashes) saved.add(hash);
+    try { saveLocal(historyKey, JSON.stringify([...saved])); }
+    catch { throw Error('Cannot save Catch-All protection. Free browser storage before downloading.'); }
+    input.exportedCatchAllHashes = saved;
+  }
+  return true;
+}
+
 function status(id, message, error = false) {
   const element = byId(id);
   element.textContent = message;
@@ -72,12 +156,15 @@ function leadTable(parsed) {
 
 function clearLeadImport() {
   importJob++;
+  resetSeeds();
   companion.cancel();
   resetWorkspaceImport();
   state.scenarioStop = [];
   state.input = null;
   state.rows = [];
   state.counts = null;
+  state.catchError = '';
+  catchWarning();
   byId('results').hidden = true;
   byId('mapping').replaceChildren();
   byId('table-body').replaceChildren();
@@ -109,6 +196,12 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
       const nextInput = { headers, records, schema, auto, mapping: { ...auto }, edited: new Set(), label, sample,
         contactPrefix: !sample && makeWorkspaceId() };
       if (!sample) applySavedMapping(nextInput);
+      nextInput.confirmedCatchAll = new Set();
+      nextInput.exportedCatchAllHashes = catchHistory();
+      if (nextInput.exportedCatchAllHashes.size) {
+        await indexMailboxes(nextInput, () => job === importJob);
+        if (job !== importJob) return;
+      }
       const signature = () => [pendingMapping, state.pastedStop, state.importedStop, AgencySettings.blocklist,
         ...RULE_CHECKBOXES.map(key => byId(key).checked), byId('contact-cap').value];
       const initial = signature();
@@ -131,6 +224,9 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
       // Settings or blocklists can change while a large upload is in progress.
       // Only expose a complete, current result to exports and the ROI ledger.
       if (signature().some((value,i) => value !== initial[i])) return complete(parsed);
+      const latest = catchHistory();
+      if (latest.size !== nextInput.exportedCatchAllHashes.size ||
+          [...latest].some(hash => !nextInput.exportedCatchAllHashes.has(hash))) return complete(parsed);
       state.input = nextInput;
       if (!sample) startAuditFingerprint(state.input);
       filters.value = 'All';
@@ -175,6 +271,7 @@ function buildMapping() {
     };
     select.addEventListener('change', () => {
       mapping[key] = Number(select.value);
+      if (key === 'email') state.input.confirmedCatchAll.clear();
       edited.add(key);
       refreshBadge();
       rerun();
@@ -190,6 +287,10 @@ const format = (number) => number.toLocaleString('en-US', { maximumSignificantDi
 
 function auditRules(input) {
   return {
+    mailboxHashes: input.mailboxHashes,
+    exportedCatchAllHashes: input.exportedCatchAllHashes,
+    confirmedCatchAll: input.confirmedCatchAll,
+    strictVerification: byId('strict-verification').checked,
     normalize: byId('normalize').checked,
     requireLinkedIn: byId('require-linkedin').checked,
     requireWebsite: byId('require-website').checked,
@@ -205,11 +306,37 @@ function auditRules(input) {
 
 function rerun() {
   if (!state.input) return;
+  const input = state.input;
+  if (input.exportedCatchAllHashes.size && input.hashColumn !== input.mapping.email) {
+    const column = input.mapping.email;
+    const active = () => input === state.input && column === input.mapping.email && input.indexing === column;
+    if (input.indexing === column) return;
+    input.indexing = column;
+    input.confirmedCatchAll.clear();
+    state.catchError = 'Checking previous Catch-All exports…';
+    indexMailboxes(input, active).then(() => {
+      if (!active()) return;
+      delete input.indexing;
+      refreshCatchHistory();
+    }).catch(() => {
+      if (!active()) return;
+      delete input.indexing;
+      state.catchError = 'Cannot verify Catch-All history. Exports paused. Use a secure browser context.';
+      catchWarning();
+    });
+  } else if (input.indexing !== undefined) {
+    delete input.indexing;
+    state.catchError = '';
+  }
   renderAudit(Audit.run(state.input.records, state.input.mapping, auditRules(state.input), currentSuppression()));
 }
 
 function renderAudit(rows) {
+  if (state.rows.length && (rows.length !== state.rows.length ||
+      rows.some((row, i) => row.status !== state.rows[i].status || row.data.email !== state.rows[i].data.email ||
+        row.data.opener !== state.rows[i].data.opener))) resetSeeds();
   state.rows = rows;
+  catchWarning();
   const counts = Object.create(null);
   let cleaned = 0;
   for (const row of state.rows) {
@@ -218,7 +345,7 @@ function renderAudit(rows) {
     if (row.cleanedCompany && row.status !== 'Excluded') cleaned++;
   }
   state.counts = counts;
-  const mapped = Object.values(state.input.mapping).filter(index => index >= 0).length;
+  const mapped = Audit.fields.filter(({key}) => state.input.mapping[key] >= 0).length;
   byId('mapping-count').textContent = format(mapped) + ' of ' + Audit.fields.length + ' fields mapped';
   byId('segment-count').textContent = ['Ready', 'Manual Review', 'Excluded']
     .map(label => format(counts[label] ?? 0) + ' ' + label).join(' · ');
@@ -252,7 +379,23 @@ function renderAudit(rows) {
 }
 
 function currentSuppression() {
-  return Audit.suppression([...state.pastedStop, ...state.importedStop, ...(state.scenarioStop ?? []), ...AgencySettings.blocklist]);
+  return Audit.campaignSuppression([...state.pastedStop, ...state.importedStop, ...(state.scenarioStop ?? []), ...AgencySettings.blocklist]);
+}
+
+function guardedCampaign(platform, provider = '') {
+  if (!state.input || exportsPaused() || campaignHeld()) throw Error('Campaign export is on hold.');
+  checkCatchHistory();
+  const stop = currentSuppression();
+  const { records, mapping } = state.input;
+  const checked = Audit.run(records, mapping, auditRules(state.input), stop);
+  const original = state.rows.filter(row => Router.eligible(row, platform, provider));
+  const selected = checked.filter(row => Router.eligible(row, platform, provider));
+  if (selected.length !== original.length || selected.some((row, i) =>
+    row.index !== original[i].index || row.data.email !== original[i].data.email || !Shield.preExportGuard(row, stop))) {
+    renderAudit(checked);
+    throw Error('Pre-export check changed the eligible contacts. Review the updated list.');
+  }
+  return Audit.buildExport(checked, 'instantly', false, platform, provider, stop);
 }
 
 function statusLabel(label) {
@@ -262,9 +405,9 @@ function statusLabel(label) {
 function renderEstimate() {
   const estimate = estimateClay(state.counts?.Excluded ?? 0, byId('credits').valueAsNumber,
     byId('roi-credit').valueAsNumber, byId('roi-cost').valueAsNumber);
-  byId('estimate').textContent = estimate.credits === null ? 'Enter a non-negative credit count per row.' :
+  byId('estimate').textContent = estimate.credits === null ? 'Enter a non-negative credit count per row.' : 'Pre-Flight Estimate · ' +
     format(estimate.rows) + ' excluded rows × ' + format(estimate.perRow) + ' credits/row = ' + format(estimate.credits) + ' estimated credits avoided.';
-  byId('roi-result').textContent = estimate.value === null ? 'Add a credit value and audit cost to model ROI.' :
+  byId('roi-result').textContent = estimate.value === null ? 'Add a credit value and audit cost to model ROI.' : 'Pre-Flight Estimate · ' +
     '$' + estimate.value.toFixed(2) + ' estimated credit value · ' + (estimate.roi === null ? 'ROI requires a positive audit cost.' :
     (estimate.roi >= 0 ? '+' : '') + estimate.roi.toFixed(1) + '% modeled ROI.') + ' Based on your enrichment setup.';
 }
@@ -356,21 +499,7 @@ async function importSuppression(file) {
   try {
     const text = await file.text();
     if (job !== stopJob) return;
-    if (/\.txt$/i.test(file.name)) {
-      state.importedStop = tokensFromText(text);
-    } else {
-      const parsed = csvEngine.parse(text, { skipEmptyLines: 'greedy' });
-      const issue = parsed.errors.find((error) => error.code !== 'UndetectableDelimiter');
-      if (issue) throw new Error(issue.message);
-      const [header = [], ...records] = parsed.data;
-      const email = Audit.detect(header).email;
-      const domains = header.flatMap((value, index) =>
-        ['domain', 'blockeddomain', 'suppressiondomain'].includes(Audit.keyOf(value)) ? [index] : []);
-      const columns = [email, ...domains].filter((index) => index >= 0);
-      state.importedStop = (columns.length
-        ? records.flatMap((row) => columns.map((column) => row[column] ?? ''))
-        : parsed.data.flat()).flatMap(tokensFromText);
-    }
+    state.importedStop = Audit.readSuppression(text, file.name);
     const parsedList = Audit.suppression(state.importedStop);
     const count = parsedList.emails.size + parsedList.domains.size;
     status('suppression-status', file.name + ' · ' + format(count) + (count === 1 ? ' unique entry' : ' unique entries'));
@@ -414,16 +543,21 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function downloadSegment(kind, route = '') {
+async function downloadSegment(kind, route = '') {
   if (!state.input || exportsPaused() || (kind === 'instantly' && campaignHeld())) return;
   try {
     const platform = byId('platform').value;
     const provider = kind === 'instantly' ? route || byId('provider-filter').value : '';
-    const exportData = Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider);
+    if (kind !== 'instantly') checkCatchHistory();
+    const exportData = kind === 'instantly' ? guardedCampaign(platform, provider)
+      : Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider);
     const result = Audit.checkedCSV(csvEngine, exportData);
+    const tracked = Router.catchAllExportRows(state.rows, kind);
+    if (tracked.length && !await registerCatchExport(tracked)) return;
     const name = kind === 'instantly' ? PLATFORM_NAMES[platform] : EXPORT_NAMES[kind];
     const filename = name.toLowerCase().replaceAll(' ', '-') + (provider ? '-' + Audit.keyOf(provider) : '');
     downloadBlob(new Blob([result.csv], { type: 'text/csv;charset=utf-8' }), 'cyberlead-' + filename + '.csv');
+    if (tracked.length) rerun();
     status('integrity', name + ' CSV integrity check passed · ' + format(result.rows) + ' rows × ' + result.columns + ' columns.');
   } catch (error) {
     status('integrity', error.message, true);
@@ -497,9 +631,7 @@ function renderClaygent() {
     mapping[key] >= 0 && !['email', 'first', 'last', 'linkedin'].some((contact) => mapping[contact] === mapping[key]))
     && mapping.company !== mapping.website;
   const available = mapped && !exportsPaused();
-  const rows = available ? state.rows.filter((row) =>
-    row.websiteDomain && row.companyValid &&
-    (row.status === 'Ready' || (byId('company-only').checked && row.status === 'Manual Review'))) : [];
+  const rows = available ? Audit.clayResearchInputs(state.rows, byId('company-only').checked) : [];
   byId('copy-claygent').disabled = !rows.length;
   status('claygent-status', '');
   count.textContent = !mapped ? 'Map Company Name and Website / Domain to separate company columns.'
@@ -509,8 +641,7 @@ function renderClaygent() {
     output.value = '';
     return;
   }
-  const examples = rows.slice(0, 3).map(({ data, websiteDomain }) =>
-    JSON.stringify({ Clean_Company_Name: Audit.cleanCompany(data.company), Domain: websiteDomain }));
+  const examples = rows.slice(0, 3).map(row => JSON.stringify(row));
   output.value = [
     'Research whether the company {{Clean_Company_Name}} at {{Domain}} fits the target ICP.',
     'Target ICP: [Insert your ICP criteria here]',

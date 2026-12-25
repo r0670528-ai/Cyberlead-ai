@@ -38,6 +38,26 @@
 }
 .controls { flex-wrap: wrap; border-top: var(--border) }
 .control { font-size: 12px; min-height: 31px; padding: 5px 10px; background: var(--canvas) }
+[data-motion] {
+  min-width: 106px;
+  font-size: 12px;
+  border-radius: 20px;
+  border-color: #495360;
+  box-shadow: 0 2px 8px #0005;
+}
+[data-motion]::before {
+  content: "";
+  width: 4px;
+  height: 12px;
+  border-inline: 3px solid currentColor;
+}
+[data-motion][aria-pressed="false"]::before {
+  width: 0;
+  height: 0;
+  border: 6px solid transparent;
+  border-right: 0;
+  border-left: 10px solid currentColor;
+}
 .motion-status { margin-left: auto; flex: 1 0 100% }
 .fallback { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none }
 .fallback-helmet {
@@ -78,7 +98,7 @@
   .control { padding: 6px 8px }
 }
 @container (max-width: 375px) {
-  .controls { display: grid; grid-template-columns: 1fr 1fr }
+  .controls { display: grid; grid-template-columns: 1.3fr 1fr 1fr }
   .replay { justify-content: center }
   .motion-status { grid-column: 1 / -1 }
   .data-card { width: auto }

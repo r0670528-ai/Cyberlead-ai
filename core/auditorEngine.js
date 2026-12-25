@@ -1,10 +1,26 @@
-import { baseKeys, platformHeaders, buildExport, checkedCSV, detectSchema } from './platformAdapter.js';
-import { assessContact, personalProfile, cleanText, importedMX, validFallback, rules as policy } from './complianceShield.js';
+import { baseKeys, platformHeaders, buildExport, checkedCSV, detectSchema, companyOnlyRows } from './platformAdapter.js';
+import { assessContact, personalProfile, cleanText, importedMX, validFallback, safetyColumns, verificationSignals, rules as policy } from './complianceShield.js';
 import { analyzeCopy, copyIssues } from './spamShield.js';
 export { detectSchema, baseKeys, platformHeaders, buildExport, checkedCSV };
-import CSV from './csv.js';
+import { CSV } from './csv.js';
 export { dns, mxResult, auditDomain } from './dns.js';
 export { CSV, copyIssues };
+
+// Keep the raw address only in the current input. The browser persists just
+// 128 bits of SHA-256 per normalized mailbox, never a row or an approval.
+export async function mailboxHashes(records, column, active = () => true) {
+  const hashes = new Map();
+  if (column < 0) return hashes;
+  const encoder = new TextEncoder();
+  const emails = [...new Set(records.map(row => (row[column] || '').trim().toLowerCase()).filter(Boolean))];
+  for (let i = 0; i < emails.length && active(); i += 256) {
+    await Promise.all(emails.slice(i, i + 256).map(async email => {
+      const digest = await crypto.subtle.digest('SHA-256', encoder.encode(email));
+      hashes.set(email, Array.from(new Uint8Array(digest, 0, 16), b => b.toString(16).padStart(2, '0')).join(''));
+    }));
+  }
+  return hashes;
+}
 
 const Audit = (() => {
   const fields = [
@@ -26,7 +42,7 @@ const Audit = (() => {
   ];
   const neutralOpener = 'I wanted to introduce myself and see if a quick conversation would be useful.';
   const free = new Set('gmail.com googlemail.com yahoo.com yahoo.co.uk yahoo.fr yahoo.de yahoo.co.jp ymail.com rocketmail.com hotmail.com hotmail.co.uk hotmail.fr outlook.com live.com msn.com aol.com icloud.com me.com mac.com mail.ru inbox.ru list.ru bk.ru yandex.ru yandex.com ya.ru proton.me protonmail.com pm.me gmx.com gmx.de mail.com zoho.com'.split(' '));
-  const disposable = new Set('mailinator.com guerrillamail.com guerrillamail.net sharklasers.com 10minutemail.com yopmail.com tempmail.com temp-mail.org trashmail.com dispostable.com getnada.com maildrop.cc throwawaymail.com'.split(' '));
+  const disposable = new Set(policy.blockedDomains);
   const typo = /(?:^|\.)(?:gmial|gmai|gmal|yaho|outlok|hotmial)\.[a-z.]+$|\.con$/i;
   const keyOf = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
   const guardedDomain = (host) => typo.test(host) || host.split('.').some((_, index, parts) => disposable.has(parts.slice(index).join('.')));
@@ -38,6 +54,9 @@ const Audit = (() => {
     ]));
     if (mapping.opener < 0) mapping.opener = keys.findIndex(name =>
       /icebreaker|opener|personaliz|personalis/.test(name) && !/source|status|score|url/.test(name));
+    if (mapping.opener < 0) mapping.opener = keys.findIndex(name => ['snippet1','custommessage'].includes(name));
+    mapping.safety = safetyColumns(headers);
+    if (mapping.verification < 0) mapping.verification = mapping.safety.statuses[0] ?? -1;
     return mapping;
   }
 
@@ -114,6 +133,7 @@ const Audit = (() => {
 
   function* auditSteps(records, mapping, rules, stop) {
     const now = rules.now ?? Date.now();
+    const strictVerification = rules.strictVerification ?? rules.strict ?? false;
     function inspect(cells, index) {
       const raw = Object.fromEntries(fields.map(({ key }) => [key, (cells[mapping[key]] ?? '').trim()]));
       const email = raw.email.toLowerCase();
@@ -130,17 +150,22 @@ const Audit = (() => {
         website: rules.normalize && websiteDomain ? websiteDomain : raw.website, linkedin: profile ? raw.linkedin : '',
       };
       const companyValid = /\p{L}/u.test(normalizedCompany) && !/^(unknown|none|null|n\/a|private|stealth|company name|company_name)$/i.test(normalizedCompany) && !/{{|}}|https?:\/\/|@/i.test(normalizedCompany);
-      const mx = rules.mx?.get(emailDomain) ?? importedMX(raw.mxHost);
+      const imported = importedMX(raw.mxHost);
+      const mx = ['null','nxdomain'].includes(imported?.status) ? imported : rules.mx?.get(emailDomain) ?? imported;
+      const signals = verificationSignals(cells, mapping.safety, raw.verification, strictVerification);
       const row = { index, raw, data, profile, emailDomain, websiteDomain, companyValid, normalizedCompany,
         status: 'Ready', reasons: [], code: '', cleanedCompany: company !== raw.company, mx,
-        ...assessContact(raw, email, mx, now) };
-      row.hardFailure = Boolean(email && (!emailDomain || row.knownBad || row.dead || ['null','nxdomain'].includes(mx?.status)));
+        signals, strictVerification, requireMX: Boolean(rules.mxApplied),
+        ...assessContact(raw, email, mx, now, signals) };
+      row.hardFailure = Boolean(email && (!emailDomain || ['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound'].includes(signals.blocked) || row.dead || ['null','nxdomain'].includes(mx?.status)));
       const exclude = (code, reason) => Object.assign(row, { status: 'Excluded', code, reasons: [reason] });
-      if (stop.emails.has(email) || [parsedWebsite, emailDomain.replace(/^www\./, '')].some((host) => stop.domains.has(host))) {
+      if (stop.emails.has(email) || [parsedWebsite, emailDomain.replace(/^www\./, '')].some(host => stop.domains.has(host))) {
+        if (disposable.has(emailDomain)) return exclude('guard', 'Deliverability Typo Guard: disposable provider');
         return exclude('suppression', 'Matched the suppression list');
       }
       if (rules.excluded?.has(index)) return exclude('user', 'Excluded during guided review');
-      if (row.knownBad) return exclude('invalid', 'Source reports an invalid or bounced mailbox');
+      if (row.knownBad) return row.hardFailure ? exclude('invalid', 'Source reports an invalid or bounced mailbox') :
+        exclude('suppression', 'Source opt-out or blocked verification status');
       if (row.dead || row.parked) return exclude('ghost', row.parked ? 'Source reports parked domain' : 'Source reports dead domain');
       if (emailDomain && guardedDomain(emailDomain)) {
         return exclude('guard', 'Deliverability Typo Guard: disposable provider or likely domain typo');
@@ -151,7 +176,14 @@ const Audit = (() => {
       if (mx?.status === 'null') return exclude('mx', 'Null MX: domain does not accept email');
       if (mx?.status === 'nxdomain') return exclude('mx', 'Email domain does not exist');
 
+      const hash = rules.mailboxHashes?.get(email);
+      if (email && rules.exportedCatchAllHashes?.size && (!hash || rules.exportedCatchAllHashes.has(hash))) {
+        row.previousCatchAll = true;
+        row.catchAllConfirmed = Boolean(hash && row.verified && rules.confirmedCatchAll?.has(hash));
+        if (!row.catchAllConfirmed) row.reasons.push('Previously exported Catch-All · manual confirmation required');
+      }
       if (row.role) row.reasons.push('Role-based mailbox');
+      if (signals.review) row.reasons.push(signals.review);
       if (row.catchAll) row.reasons.push('Reported catch-all domain');
       if (row.stale) row.reasons.push('Verification older than ' + policy.staleDays + ' days');
       if (Object.entries(data).some(([key, value]) => ['first','last','company','title','website'].includes(key) &&
@@ -180,24 +212,36 @@ const Audit = (() => {
     }
 
     // A second record must not bypass a reported catch-all or invalid mailbox.
-    const catchDomains = new Set(), failedEmails = new Set();
+    const catchDomains = new Set(), failedEmails = new Set(), deadDomains = new Set(), reviewEmails = new Set();
+    const blockedIds = new Set(), blockedProfiles = new Set();
     for (const row of rows) {
       if (row.index && row.index%4096===0) yield rows.length;
       if (row.catchAll && row.emailDomain) catchDomains.add(row.emailDomain);
-      if (row.hardFailure && row.emailDomain) failedEmails.add(row.data.email);
+      if (row.emailDomain && (['null','nxdomain'].includes(row.mx?.status) ||
+          ((row.dead || row.parked) && (!row.websiteDomain || row.websiteDomain === row.emailDomain)))) deadDomains.add(row.emailDomain);
+      if (row.signals.review && row.emailDomain) reviewEmails.add(row.data.email);
+      if ((row.hardFailure || row.knownBad || row.code === 'suppression') && row.emailDomain) failedEmails.add(row.data.email);
+      if (row.code === 'suppression' || row.knownBad) {
+        if (row.raw.id) blockedIds.add(row.raw.id);
+        if (row.profile) blockedProfiles.add(row.profile.toLowerCase());
+      }
     }
     for (const row of rows) {
       if (row.index && row.index%4096===0) yield rows.length;
       if (row.status === 'Excluded') continue;
-      if (failedEmails.has(row.data.email)) {
+      if (deadDomains.has(row.emailDomain) || failedEmails.has(row.data.email) ||
+          blockedIds.has(row.raw.id) || blockedProfiles.has(row.profile.toLowerCase())) {
         row.status = 'Excluded';
         row.code = 'duplicate';
-        row.reasons = ['Conflicting invalid mailbox record'];
+        row.reasons = ['Conflicting blocked contact or dead domain'];
       } else if (!row.catchAll && catchDomains.has(row.emailDomain)) {
         row.status = 'Manual Review';
         row.catchAll = row.quarantine = true;
         row.catchScore = assessContact({...row.raw,catchAll:'yes'},row.data.email,row.mx,now).catchScore;
         row.reasons.push('Reported catch-all domain');
+      } else if (reviewEmails.has(row.data.email) && !row.signals.review) {
+        row.status = 'Manual Review';
+        row.reasons.push('Conflicting verification requires review');
       }
     }
     const usedEmails = new Set();
@@ -253,6 +297,40 @@ const Audit = (() => {
 })();
 
 export default Audit;
+export function campaignSuppression(entries = []) {
+  const stop = Audit.suppression(entries);
+  for (const host of policy.blockedDomains) stop.domains.add(host);
+  return stop;
+}
+
+export function readSuppression(text, filename) {
+  let values;
+  if (/\.txt$/i.test(filename)) values = [text];
+  else {
+    const parsed = CSV.parse(text, { skipEmptyLines:'greedy' });
+    if (parsed.errors.length) throw Error(parsed.errors[0].message);
+    const [headers = [], ...records] = parsed.data;
+    if (records.some(row => row.length !== headers.length)) throw Error('Mismatched suppression columns.');
+    const columns = headers.flatMap((name, i) => {
+      const { email, website } = Audit.detect([name]);
+      return email === 0 || website === 0 || /^(blocked|suppression)(domain|email)$/.test(Audit.keyOf(name)) ? [i] : [];
+    });
+    values = columns.length ? records.flatMap(row => columns.map(i => row[i])) : parsed.data.flat();
+  }
+  const tokens = values.flatMap(value => value.split(/[\r\n,;]+/)).map(s=>s.trim().replace(/^"|"$/g,'')).filter(Boolean);
+  if (!tokens.length || tokens.some(t => {
+    const entry = Audit.suppression([t]);
+    return !entry.emails.size && !entry.domains.size;
+  })) throw Error('No usable list or unrecognized entries. Use Email and Domain headers or one entry per line.');
+  return tokens;
+}
+
+export function clayResearchInputs(rows, includeCompanies) {
+  const contacts = rows.filter(row => row.status === 'Ready');
+  const companies = includeCompanies ? companyOnlyRows(rows, contacts) : [];
+  return contacts.concat(companies).filter(row => row.companyValid && row.websiteDomain)
+    .map(row => ({ Clean_Company_Name: row.normalizedCompany, Domain: row.websiteDomain }));
+}
 export const { fields, detect, keyOf, domain, suppression, run, auditSteps, cleanFirst, cleanCompany, neutralOpener } = Audit;
 
 export function estimateClay(rows, perRow, creditPrice, auditCost) {

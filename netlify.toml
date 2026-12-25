@@ -1,5 +1,26 @@
+[build]
+  command = "node publish-static.js"
+  publish = "dist"
+
+# Only the standalone agency report's exact print CSS is allowed inline.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'sha256-K2Ap0ZAsMd822phGgoF3VfRZzK2fPi57JknnyBruzTQ='; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflare-dns.com/dns-query; worker-src 'none'; frame-src 'none'; frame-ancestors 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+    X-DNS-Prefetch-Control = "off"
+
 [functions]
   directory = "netlify/functions"
+
+[functions.telegram]
+  included_files = ["netlify/lib/csv-worker.js", "core/**"]
+
+[functions.slack-files-background]
+  included_files = ["netlify/lib/csv-worker.js", "core/**"]
 
 [[redirects]]
   from = "/api/telegram"
