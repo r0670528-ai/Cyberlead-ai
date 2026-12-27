@@ -209,13 +209,12 @@ function applySavedMapping(input) {
   for (const { key } of Audit.fields) {
     const entry = pendingMapping[key];
     if (entry === null) {
-      input.mapping[key] = -1;
+      Audit.setMapping(input.mapping, key, -1);
       input.edited.add(key);
     } else if (entry) {
       const index = input.headers.flatMap((header, i) => Audit.keyOf(header) === Audit.keyOf(entry.header) ? [i] : [])[entry.occurrence];
       if (index !== undefined) {
-        input.mapping[key] = index;
-        if (key === 'website') input.mapping.safety.websites.add(index);
+        Audit.setMapping(input.mapping, key, index);
         input.edited.add(key);
       }
     }

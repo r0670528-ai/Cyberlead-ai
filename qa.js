@@ -33,8 +33,7 @@ const LaunchQA = (() => {
     const original = new Map();
     const counts = new Map();
     const blocked = new Set(saved.blocked);
-    const emails = new Set(saved.emails);
-    const domains = new Set(saved.domains);
+    const stop = { emails: new Set(saved.emails), domains: new Set(saved.domains) };
     const seen = new Set();
     for (const [position, [id, profile, email, hadOpener, verified]] of saved.approved.entries()) {
       const contact = { email, hadOpener, verified, position };
@@ -55,8 +54,7 @@ const LaunchQA = (() => {
       if (matches.size > 1) issues.push('Conflicting identifiers');
       if (before) seen.add(before.position);
       else if (!matches.size) issues.push('Not in approved baseline');
-      if (keys.some((key) => blocked.has(key)) || emails.has(email) ||
-          [audit.domain(row.website), email.split('@')[1]?.replace(/^www\./, '')].some((host) => domains.has(host))) {
+      if (keys.some((key) => blocked.has(key)) || audit.matchesSuppression(checked[index], stop)) {
         issues.push('Previously blocked contact');
       }
       if (before?.email !== undefined && before.email !== email) issues.push('Email changed');

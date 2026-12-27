@@ -70,8 +70,10 @@ export async function auditCSV(text, tier, caption='', deadline=performance.now(
           }).catch(reject);
         } else if (message.error) reject(new InputError(message.error));
         else {
-          for (const file of message.result.files) file.bytes = Buffer.from(file.bytes);
-          resolve(message.result);
+          const {invalidBlocklist,...result} = message.result;
+          if (invalidBlocklist.length) console.error('CYBERLEAD_BOT_SUPPRESSION: invalid entries at positions '+invalidBlocklist.slice(0,20).join(', '));
+          for (const file of result.files) file.bytes = Buffer.from(file.bytes);
+          resolve(result);
         }
       });
       worker.once('error',error=>reject(error.code==='ERR_WORKER_OUT_OF_MEMORY'

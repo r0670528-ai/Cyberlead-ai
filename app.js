@@ -276,8 +276,7 @@ function buildMapping() {
       badge.className = mapping[key] >= 0 && !edited.has(key) ? 'mapping-badge detected' : 'mapping-badge';
     };
     select.addEventListener('change', () => {
-      mapping[key] = Number(select.value);
-      if (key === 'website' && mapping.website >= 0) mapping.safety.websites.add(mapping.website);
+      Audit.setMapping(mapping, key, Number(select.value));
       if (key === 'email') state.input.confirmedCatchAll.clear();
       edited.add(key);
       refreshBadge();
