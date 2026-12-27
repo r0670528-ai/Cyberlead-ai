@@ -41,7 +41,8 @@ function campaignHeld() {
 }
 
 function exportsPaused() {
-  return Boolean(state.catchError || AgencySettings.loadError || state.workspaceError || state.loadingStop || state.stopError || mxJob);
+  return Boolean(state.catchError || AgencySettings.loadError || state.agencyPending || state.workspaceError ||
+    state.pendingDraft || state.loadingStop || state.stopError || mxJob);
 }
 
 function resetWorkspaceImport() {
@@ -61,7 +62,7 @@ function resetWorkspaceImport() {
 
 function renderWorkspaceState() {
   invalidateDryRun();
-  byId('launch-pack').disabled = exportsPaused() || campaignHeld() || !campaignRows().length;
+  byId('launch-pack').disabled = !proTools() || exportsPaused() || campaignHeld() || !campaignRows().length;
   byId('review-sample').disabled = exportsPaused() || !state.rows.length;
   byId('save-snapshot').disabled = exportsPaused() || !state.counts?.Ready || state.input?.sample;
   byId('verify-mx').disabled = Boolean(mxJob) || state.loadingStop || state.stopError || !state.rows.some((row) =>
@@ -214,6 +215,7 @@ function applySavedMapping(input) {
       const index = input.headers.flatMap((header, i) => Audit.keyOf(header) === Audit.keyOf(entry.header) ? [i] : [])[entry.occurrence];
       if (index !== undefined) {
         input.mapping[key] = index;
+        if (key === 'website') input.mapping.safety.websites.add(index);
         input.edited.add(key);
       }
     }
@@ -269,21 +271,85 @@ function persistRules() {
   } catch { status('preferences-status', 'Rules applied for this session only.', true); }
 }
 
+function draftKey(id = profileId) {
+  return PRIVATE_FILTER_KEY + (id || 'default') + ':draft';
+}
+
+function draftMode(active, invalid = false) {
+  state.pendingDraft = active;
+  byId('draft-actions').hidden = !active;
+  byId('upload-actions').hidden = active;
+  if (invalid) byId('suppression-text').setAttribute('aria-invalid','true');
+  else byId('suppression-text').removeAttribute('aria-invalid');
+}
+
+function showDraft(text, message, invalid = false) {
+  draftMode(true, invalid);
+  if (byId('suppression-text').value !== text) byId('suppression-text').value = text;
+  status('list-save-status', message + ' Last valid list retained. Exports paused.',true);
+}
+
+function editSuppression(text, action = 'edit') {
+  try {
+    const previous = [...state.pastedStop,...state.importedStop];
+    const incoming = Audit.blocklistEntries(text);
+    const next = new Set(incoming);
+    const removed = previous.filter(value => !next.has(value)).length;
+    if (removed && action === 'edit') {
+      saveLocal(draftKey(),text);
+      showDraft(text,'This edit omits ' + removed + ' saved entries. Merge to keep them or replace to remove them.');
+      return;
+    }
+    if (action === 'replace' && !confirm('Replace this client’s blocklist? ' + removed + ' existing entries will be removed.')) return;
+    state.pastedStop = Audit.mergeBlocklist(previous,incoming,action === 'replace');
+    state.importedStop = [];
+    if (action !== 'edit') byId('suppression-text').value = state.pastedStop.join('\n');
+    draftMode(false);
+    persistSuppression();
+  } catch (error) {
+    let warning = storageError(error);
+    try { saveLocal(draftKey(),text); }
+    catch { warning += ' Could not save draft. Keep this tab open.'; }
+    showDraft(text,warning,true);
+  }
+}
+
+function finishEdit(action) {
+  const field = byId('suppression-text');
+  if (action === 'discard') {
+    try {
+      const saved = parseStored(PRIVATE_FILTER_KEY + (profileId || 'default'), []);
+      state.pastedStop = Audit.blocklistEntries(saved.join('\n'));
+      state.importedStop = [];
+      localStorage.removeItem(draftKey());
+      field.value = state.pastedStop.join('\n');
+      draftMode(false);
+      status('list-save-status','Previous list retained.');
+    } catch (error) { showDraft(field.value,storageError(error)); }
+  } else editSuppression(field.value,action);
+  if (state.input) rerun();
+  else renderWorkspaceState();
+}
+for (const action of ['merge','replace','discard']) byId(action + '-edit').onclick = () => finishEdit(action);
+
 function persistSuppression() {
   const { emails, domains } = Audit.suppression([...state.pastedStop, ...state.importedStop]);
   try {
     // Store only validated tokens, never the source file or unrelated CSV columns.
     saveLocal(PRIVATE_FILTER_KEY + (profileId || 'default'), JSON.stringify([...emails, ...domains]));
+    localStorage.removeItem(draftKey());
     const count = emails.size + domains.size;
     status('list-save-status', format(count) + (count === 1 ? ' unique entry' : ' unique entries') + ' saved locally.');
   } catch {
-    status('list-save-status', 'Could not save this list. It applies only until you leave this workspace.', true);
+    showDraft(byId('suppression-text').value, 'Could not save this list. Free storage and retry.');
   }
 }
 
 function selectWorkspace(id) {
   const saved = parseStored(PRIVATE_FILTER_KEY + (id || 'default'), id ? null : []);
   if (!Array.isArray(saved) || saved.some(entry => typeof entry !== 'string')) throw new Error('Cannot read this workspace’s suppression list.');
+  const entries = Audit.blocklistEntries(saved.join('\n'));
+  const draft = localStorage.getItem(draftKey(id));
   if ((localStorage.getItem(ACTIVE_PROFILE_KEY) || '') !== id) saveLocal(ACTIVE_PROFILE_KEY, id);
   state.workspaceError = false;
   status('storage-warning', '');
@@ -298,13 +364,15 @@ function selectWorkspace(id) {
   byId('spin-output').value = '';
   changedCopy();
   stopJob++;
-  state.pastedStop = saved;
+  state.pastedStop = entries;
   state.importedStop = [];
   state.loadingStop = state.stopError = false;
   byId('suppression-text').value = saved.join('\n');
   byId('clear-suppression').hidden = true;
   status('preferences-status', '');
   status('list-save-status', saved.length ? format(saved.length) + (saved.length === 1 ? ' saved entry' : ' saved entries') + ' loaded.' : '');
+  draftMode(false);
+  if (draft !== null) showDraft(draft,'Correct the unfinished blocklist edit.');
   status('suppression-status', '');
   status('status', '');
   clearLeadImport();
@@ -317,7 +385,7 @@ function saveProfile(profile, isImport = false) {
   if (isImport) {
     saveLocal(PRIVATE_FILTER_KEY + id, '[]');
   } else {
-    if (state.loadingStop || state.stopError) throw new Error('Resolve the blocklist upload before saving a workspace.');
+    if (state.loadingStop || state.stopError || state.pendingDraft) throw new Error('Resolve the blocklist edit before saving a workspace.');
     const stop = Audit.suppression([...state.pastedStop, ...state.importedStop]);
     saveLocal(PRIVATE_FILTER_KEY + id, JSON.stringify([...stop.emails, ...stop.domains]));
   }
@@ -362,7 +430,7 @@ async function compareFile(file) {
     if (!baseline) throw new Error('Save an approved baseline before comparing a CSV.');
     const text = await file.text();
     if (job !== compareJob) return;
-    const { headers, records } = leadTable(csvEngine.parse(text, { skipEmptyLines: 'greedy', preview: MAX_ROWS + 2 }));
+    const { headers, records } = leadTable(csvEngine.parse(text, { skipEmptyLines: 'greedy', preview: rowLimit() + 2 }), rowLimit());
     const auto = Audit.detect(headers);
     const input = { headers, mapping: { ...auto }, edited: new Set() };
     applySavedMapping(input);
@@ -411,7 +479,7 @@ function refreshPlatform() {
 }
 
 function launchPack() {
-  if (exportsPaused() || campaignHeld()) return;
+  if (!proTools() || exportsPaused() || campaignHeld()) return;
   const platform = byId('platform').value;
   const provider = byId('provider-filter').value;
   const { csv, rows } = Audit.checkedCSV(csvEngine, guardedCampaign(platform, provider));

@@ -56,6 +56,14 @@ const Audit = (() => {
       /icebreaker|opener|personaliz|personalis/.test(name) && !/source|status|score|url/.test(name));
     if (mapping.opener < 0) mapping.opener = keys.findIndex(name => ['snippet1','custommessage'].includes(name));
     mapping.safety = safetyColumns(headers);
+    mapping.safety.websites = new Set();
+    const aliases = key => new Set(fields.find(field=>field.key===key).aliases.split('|').map(keyOf));
+    const websites = aliases('website'), emails = aliases('email');
+    keys.forEach((key,i) => {
+      if (websites.has(key)) mapping.safety.websites.add(i);
+      if (emails.has(key) || /^(?:work|business|primary|secondary|alternate|other)?email\d+$/.test(key))
+        mapping.safety.addresses.push(i);
+    });
     if (mapping.verification < 0) mapping.verification = mapping.safety.statuses[0] ?? -1;
     return mapping;
   }
@@ -152,14 +160,23 @@ const Audit = (() => {
       const companyValid = /\p{L}/u.test(normalizedCompany) && !/^(unknown|none|null|n\/a|private|stealth|company name|company_name)$/i.test(normalizedCompany) && !/{{|}}|https?:\/\/|@/i.test(normalizedCompany);
       const imported = importedMX(raw.mxHost);
       const mx = ['null','nxdomain'].includes(imported?.status) ? imported : rules.mx?.get(emailDomain) ?? imported;
-      const signals = verificationSignals(cells, mapping.safety, raw.verification, strictVerification);
+      const signals = verificationSignals(cells, mapping.safety, raw.verification, strictVerification, mapping);
+      // Remember all source websites even when the displayed mapping is cleared.
+      let sourceDomains;
+      for (const i of mapping.safety?.websites ?? []) {
+        if (i === mapping.website || !cells[i]) continue;
+        const host = domain(cells[i].trim());
+        if (host) (sourceDomains ??= []).push(host);
+      }
       const row = { index, raw, data, profile, emailDomain, websiteDomain, companyValid, normalizedCompany,
+        sourceDomains,
         status: 'Ready', reasons: [], code: '', cleanedCompany: company !== raw.company, mx,
         signals, strictVerification, requireMX: Boolean(rules.mxApplied),
         ...assessContact(raw, email, mx, now, signals) };
       row.hardFailure = Boolean(email && (!emailDomain || ['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound'].includes(signals.blocked) || row.dead || ['null','nxdomain'].includes(mx?.status)));
       const exclude = (code, reason) => Object.assign(row, { status: 'Excluded', code, reasons: [reason] });
-      if (stop.emails.has(email) || [parsedWebsite, emailDomain.replace(/^www\./, '')].some(host => stop.domains.has(host))) {
+      if (stop.emails.has(email) || stop.domains.has(parsedWebsite) || stop.domains.has(emailDomain.replace(/^www\./, '')) ||
+          sourceDomains?.some(host => stop.domains.has(host))) {
         if (disposable.has(emailDomain)) return exclude('guard', 'Deliverability Typo Guard: disposable provider');
         return exclude('suppression', 'Matched the suppression list');
       }
@@ -213,7 +230,26 @@ const Audit = (() => {
 
     // A second record must not bypass a reported catch-all or invalid mailbox.
     const catchDomains = new Set(), failedEmails = new Set(), deadDomains = new Set(), reviewEmails = new Set();
-    const blockedIds = new Set(), blockedProfiles = new Set();
+    // Connected components carry opt-outs through merged records in any order.
+    // Never join on company name, domain, empty identifiers or generated IDs.
+    const identities = new Map(), veto = new Set();
+    const parent = new Int32Array(rows.length).fill(-1);
+    function root(i) {
+      while (parent[i] >= 0) {
+        if (parent[parent[i]] >= 0) parent[i] = parent[parent[i]];
+        i = parent[i];
+      }
+      return i;
+    }
+    function connect(key, i) {
+      const prior = identities.get(key);
+      if (prior === undefined) { identities.set(key, i); return; }
+      let a = root(prior), b = root(i);
+      if (a === b) return;
+      if (parent[a] > parent[b]) [a,b] = [b,a];
+      parent[a] += parent[b];
+      parent[b] = a;
+    }
     for (const row of rows) {
       if (row.index && row.index%4096===0) yield rows.length;
       if (row.catchAll && row.emailDomain) catchDomains.add(row.emailDomain);
@@ -221,16 +257,16 @@ const Audit = (() => {
           ((row.dead || row.parked) && (!row.websiteDomain || row.websiteDomain === row.emailDomain)))) deadDomains.add(row.emailDomain);
       if (row.signals.review && row.emailDomain) reviewEmails.add(row.data.email);
       if ((row.hardFailure || row.knownBad || row.code === 'suppression') && row.emailDomain) failedEmails.add(row.data.email);
-      if (row.code === 'suppression' || row.knownBad) {
-        if (row.raw.id) blockedIds.add(row.raw.id);
-        if (row.profile) blockedProfiles.add(row.profile.toLowerCase());
-      }
+      if (row.emailDomain) connect(row.data.email,row.index);
+      if (row.raw.id && validFallback(row.raw.id)) connect('id:'+row.raw.id,row.index);
+      if (row.profile) connect('profile:'+row.profile.toLowerCase(),row.index);
     }
+    for (const row of rows) if (row.code === 'suppression' || row.knownBad) veto.add(root(row.index));
     for (const row of rows) {
       if (row.index && row.index%4096===0) yield rows.length;
       if (row.status === 'Excluded') continue;
       if (deadDomains.has(row.emailDomain) || failedEmails.has(row.data.email) ||
-          blockedIds.has(row.raw.id) || blockedProfiles.has(row.profile.toLowerCase())) {
+          veto.has(root(row.index))) {
         row.status = 'Excluded';
         row.code = 'duplicate';
         row.reasons = ['Conflicting blocked contact or dead domain'];
@@ -303,6 +339,29 @@ export function campaignSuppression(entries = []) {
   return stop;
 }
 
+// A malformed edit never replaces the last valid list, even partially.
+export function blocklistEntries(text) {
+  const entries = [];
+  const invalid = [];
+  text.split(/\r\n?|\n/).forEach((line, i) => {
+    for (const raw of line.split(/[,;]+/)) {
+      const value = raw.trim().replace(/^"|"$/g,'');
+      if (!value) continue;
+      const item = Audit.suppression([value]);
+      if (!item.emails.size && !item.domains.size) invalid.push(i + 1);
+      else entries.push(...item.emails,...item.domains);
+    }
+  });
+  if (invalid.length) throw Error('Check email or domain on line(s) ' + [...new Set(invalid)].slice(0,8).join(', ') + '. Use commas or newlines.');
+  return [...new Set(entries)];
+}
+
+export function mergeBlocklist(existing, incoming, replace = false) {
+  const next = new Set(replace ? [] : existing);
+  for (const value of incoming) next.add(value);
+  return [...next];
+}
+
 export function readSuppression(text, filename) {
   let values;
   if (/\.txt$/i.test(filename)) values = [text];
@@ -317,11 +376,8 @@ export function readSuppression(text, filename) {
     });
     values = columns.length ? records.flatMap(row => columns.map(i => row[i])) : parsed.data.flat();
   }
-  const tokens = values.flatMap(value => value.split(/[\r\n,;]+/)).map(s=>s.trim().replace(/^"|"$/g,'')).filter(Boolean);
-  if (!tokens.length || tokens.some(t => {
-    const entry = Audit.suppression([t]);
-    return !entry.emails.size && !entry.domains.size;
-  })) throw Error('No usable list or unrecognized entries. Use Email and Domain headers or one entry per line.');
+  const tokens = blocklistEntries(values.join('\n'));
+  if (!tokens.length) throw Error('No usable list. Use Email and Domain headers or one entry per line.');
   return tokens;
 }
 

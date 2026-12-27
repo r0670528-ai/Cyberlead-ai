@@ -1,4 +1,4 @@
-import { preExportGuard } from './complianceShield.js';
+import { blockedForExport, preExportGuard } from './complianceShield.js';
 
 export const platforms = Object.freeze({
   instantly: 'Instantly', smartlead: 'Smartlead', lemlist: 'Lemlist', reply: 'Reply.io',
@@ -41,10 +41,11 @@ export function catchAllExportRows(rows, kind) {
 }
 
 export const baseKeys = ['email', 'first', 'last', 'company', 'website', 'linkedin'];
-export function companyOnlyRows(rows, contacts) {
+export function companyOnlyRows(rows, contacts, stop) {
   const domains = new Set(contacts.map(row => row.websiteDomain || row.dedupDomain));
   return rows.filter(row => {
-    if (row.status !== 'Manual Review' || !row.websiteDomain || !row.companyValid || domains.has(row.websiteDomain)) return false;
+    if (row.status !== 'Manual Review' || !row.websiteDomain || !row.companyValid || domains.has(row.websiteDomain) ||
+        blockedForExport(row,stop)) return false;
     domains.add(row.websiteDomain);
     return true;
   });
@@ -64,8 +65,9 @@ export function buildExport(rows, kind, includeCompanies, platform = 'instantly'
   if (!['clay', 'instantly', 'review', 'quarantine'].includes(kind)) throw new Error('Unknown export.');
   if (!Object.hasOwn(platformHeaders, platform)) throw new Error('Unknown platform.');
   const segments = rows.filter(row => {
-    if (kind === 'quarantine') return row.status === 'Manual Review' && row.quarantine;
-    if (kind === 'review') return row.status === 'Manual Review';
+    if (kind === 'review' || kind === 'quarantine') {
+      return row.status === 'Manual Review' && (kind === 'review' || row.quarantine) && !blockedForExport(row,stop);
+    }
     return eligible(row, kind === 'clay' ? 'universal' : platform, provider) && preExportGuard(row, stop);
   });
   if (kind === 'quarantine') return {
@@ -109,7 +111,7 @@ export function buildExport(rows, kind, includeCompanies, platform = 'instantly'
     return line;
   });
   if (kind === 'clay' && includeCompanies) {
-    for (const row of companyOnlyRows(rows, segments)) {
+    for (const row of companyOnlyRows(rows, segments, stop)) {
       data.push(['', '', '', row.normalizedCompany, row.websiteDomain, '', ...extra.map(() => ''), ...(includeStatus ? [''] : []), 'Company']);
     }
   }

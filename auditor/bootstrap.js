@@ -12,7 +12,7 @@ let loadError = false;
 try {
   const saved = JSON.parse(localStorage.getItem(blockKey) ?? '[]');
   if (!Array.isArray(saved) || saved.some((value) => typeof value !== 'string')) throw new Error('Invalid blocklist');
-  blocklist = saved;
+  blocklist = Audit.blocklistEntries(saved.join('\n'));
 } catch { loadError = true; }
 
 Object.assign(globalThis, {

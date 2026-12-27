@@ -41,46 +41,75 @@ const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().r
 const vendors = /(?:prospeo|apollo(?:io)?|zerobounce|neverbounce|hunter(?:io)?|snov(?:io)?|^zb)/g;
 const negative = new Set(['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound',
   'donotmail','donotcontact','donotemail','dnc','spamtrap','abuse','disposable','unsubscribed','unsubscribe',
-  'optout','optedout','suppressed','blocked','blacklisted','invalidemail','spamcomplaint']);
+  'optout','optedout','suppressed','blocked','blacklisted','invalidemail','spamcomplaint',
+  'unsubscribedfromallemail','unsubscribedfromallemails','hasoptedoutofemail','hasoptedofemail',
+  'rolebased','rolebasedemail','rolebasedaddress','rolemailbox','roleaccount']);
 const uncertain = new Set(['risky','unknown','unverified','unverifiable','notverified','inconclusive','uncertain','pending']);
 const positive = new Set(['valid','verified','deliverable','safe']);
 const yes = new Set(['yes','y','true','1','on','x']);
 const no = new Set(['no','n','false','0','off','none']);
 const catchAllToken = token => /^(?:catch|accept)all(?:domain)?$/.test(token);
 
+// Numbered evidence belongs to a mailbox, never to the entire row.
+function mailboxSlot(key) {
+  if (/^(secondary|alternate|alternative|other|second)email|^email(?:status)?secondary/.test(key)) return 2;
+  return Number(key.match(/email(?:address)?(\d+)/)?.[1] ?? key.match(/(\d+)$/)?.[1] ?? 1);
+}
+
 export function safetyColumns(headers) {
-  const result = { statuses: [], flags: [], catchAll: [], review: [], complaints: [] };
+  const result = { statuses: [], flags: [], catchAll: [], review: [], complaints: [],
+    leadStatuses: [], slots: [], addresses: [], generic: [] };
   headers.forEach((header, i) => {
     const full = normalize(header);
-    const key = full.replace(vendors, '').replace(/\d+$/, '');
-    const flag = key.replace(/^(?:contact|email|person|is)+/, '');
+    const source = full.replace(vendors, '');
+    result.slots[i] = mailboxSlot(source);
+    const key = source.replace(/\d+$/, '').replace(/^(?:secondary|alternate|alternative|other|second)(?=email)/,'')
+      .replace(/email(?:address|secondary)/,'email').replace(/^emailstatussecondary$/,'emailstatus');
+    const flag = key.replace(/^(?:contact|email\d*|person|is)+/, '');
+    if (key === 'leadstatus') result.leadStatuses.push(i);
+    if (key === 'status' && full === key) result.generic.push(i);
     if (['spamtrap','abuse','spamcomplaint'].includes(flag)) result.complaints.push(i);
-    if (negative.has(flag) || /^(?:unsubscribedat|optedoutat|optoutdate|unsubscribedate)$/.test(flag)) result.flags.push(i);
+    if (negative.has(key) || negative.has(flag) || /^(?:unsubscribed?|optedout|optout)(?:at|date)$/.test(flag)) result.flags.push(i);
     else if (catchAllToken(flag) || flag === 'allaccepting') result.catchAll.push(i);
-    else if (['reviewreason','cyberleadreview','cyberleadstatus','mailboxtype','quarantinereason'].includes(key)) result.review.push(i);
+    else if (['reviewreason','cyberleadreview','cyberleadstatus','mailboxtype','quarantinereason','leadstatus'].includes(key)) result.review.push(i);
     else if (['emailtype','emailverificationstate','emailvalidatorstatus','emailverifierstatus','emailvalidationresult','emaildeliverabilityresult'].includes(key)) result.statuses.push(i);
-    else if (/^(?:(?:work|business|primary|person|contact)?email\d*)?(?:status|substatus|result|validity|verification|validation|deliverability|verificationstatus|validationstatus|verificationresult|validationresult|deliverabilitystatus)$/.test(key) ||
+    else if (/^(?:(?:work|business|primary|person|contact|personal)?email\d*)?(?:status|substatus|result|validity|verification|validation|deliverability|verificationstatus|validationstatus|verificationresult|validationresult|deliverabilitystatus)$/.test(key) ||
       (full !== key && key === '')) result.statuses.push(i);
   });
   return result;
 }
 
-export function verificationSignals(cells, columns, mapped, strict = false) {
-  const values = (columns?.statuses ?? []).map(i => cells[i]);
-  if (mapped && !values.includes(mapped)) values.push(mapped);
+// Expansions such as "do_not_mail - role_based" must retain the veto.
+const unsafePart = /(?:^|[^a-z0-9])(invalid|undeliverable|hard[\s_-]*bounce[d]?|do[\s_-]*not[\s_-]*(?:mail|contact|email)|spam[\s_-]*trap|abuse|disposable|unsubscribe[d]?|opt(?:ed)?[\s_-]*out|role[\s_-]*based|blocked|suppressed)(?=$|[^a-z0-9])/i;
+
+export function verificationSignals(cells, columns, mapped, strict = false, mapping) {
+  const selected = columns?.slots?.[mapping?.email] ?? 1;
+  const indices = columns?.statuses ?? [];
+  const override = mapping?.verification;
+  const extra = mapped && !indices.includes(override);
   let blocked = '', verified = false, catchAll = false, review = '';
+  let otherVerified = false;
   let complaint = (columns?.complaints ?? []).some(i => {
     const token = normalize(cells[i]);
     return token && !no.has(token);
   });
-  for (const value of values) {
+  for (let k=0; k<indices.length + (extra ? 1 : 0); k++) {
+    const index = indices[k] ?? override;
+    const value = k < indices.length ? cells[index] : mapped;
     for (const part of String(value ?? '').split(/[;,|/:()[\]]+/)) {
       const token = normalize(part);
       if (!token) continue;
-      if (['spamtrap','abuse','spamcomplaint'].includes(token)) complaint = true;
-      if (negative.has(token)) blocked = token;
+      const veto = negative.has(token) ? token : normalize(unsafePart.exec(part)?.[1]);
+      if (['spamtrap','abuse','spamcomplaint'].includes(veto)) complaint = true;
+      if (veto) blocked = veto;
       else if (catchAllToken(token)) catchAll = true;
-      else if (positive.has(token)) verified = true;
+      else if (positive.has(token)) {
+        const ambiguous = columns?.leadStatuses?.includes(index) || (columns?.generic?.includes(index) && indices.length > 1);
+        const other = mapping && columns?.addresses?.some(i => i !== mapping?.email &&
+          columns.slots[i] === selected && cells[i]?.trim() && cells[i].trim().toLowerCase() !== cells[mapping.email]?.trim().toLowerCase());
+        if (ambiguous || other || (columns?.slots?.[index] ?? 1) !== selected) otherVerified = true;
+        else verified = true;
+      }
       else if (uncertain.has(token) || token === 'manualreview') review = 'Risky or unconfirmed email status';
       else if (token === 'excluded') blocked = 'suppression';
     }
@@ -98,9 +127,11 @@ export function verificationSignals(cells, columns, mapped, strict = false) {
     if (!text || /^(?:ready|safe|valid|normal|personal|false|no|0)$/i.test(text)) continue;
     if (/catch[\s_-]*all|accept[\s_-]*all/i.test(text)) catchAll = true;
     if (['spamtrap','abuse','spamcomplaint'].includes(normalize(text))) complaint = true;
-    if (negative.has(normalize(text)) || /^excluded$/i.test(text)) blocked = 'suppression';
+    if (negative.has(normalize(text)) || unsafePart.test(text) || /^excluded$/i.test(text)) blocked = 'suppression';
+    else if (columns?.leadStatuses?.includes(i)) continue;
     else review = 'Unresolved review or quarantine on reimport';
   }
+  if (!verified && otherVerified && !review) review = 'Verification does not identify the selected email';
   if (strict && !verified && !review && !catchAll) review = 'Missing or unrecognized verification status';
   return { blocked, verified, catchAll, review, complaint };
 }
@@ -126,6 +157,15 @@ export function flightScore(selected, total) {
   return selected === total ? 100 : Math.min(99, Math.round(100 * selected / total));
 }
 
+// Manual Review and domain-only Clay rows also need a last check against
+// opt-outs. A different export type must never undo a source veto.
+export function blockedForExport(row, stop) {
+  if (row.knownBad || row.signals?.blocked || row.code === 'suppression' || row.code === 'duplicate') return true;
+  if (!stop) return false;
+  return stop.emails.has(row.data.email) || stop.domains.has(row.emailDomain.replace(/^www\./, '')) ||
+    stop.domains.has(row.websiteDomain) || Boolean(row.sourceDomains?.some(host => stop.domains.has(host)));
+}
+
 // Recheck the original safety decision, fresh verification fields and active
 // suppression lists at the platform boundary. A changed status alone never clears a hold.
 export function preExportGuard(row, stop) {
@@ -142,8 +182,7 @@ export function preExportGuard(row, stop) {
   if (row.strictVerification && !row.verified) return false;
   if (row.raw.catchAll !== row.data.catchAll || yes.has(normalize(row.raw.catchAll)) ||
       catchAllToken(normalize(row.raw.catchAll))) return false;
-  return !stop?.emails.has(row.data.email) && !stop?.domains.has(row.emailDomain.replace(/^www\./, '')) &&
-    !stop?.domains.has(row.websiteDomain);
+  return !blockedForExport(row, stop);
 }
 
 export function validFallback(value) {

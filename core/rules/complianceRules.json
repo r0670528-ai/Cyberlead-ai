@@ -1,6 +1,6 @@
 {
   "lastUpdated": "Dec 2026",
-  "revision": "3.2.0",
+  "revision": "3.2.1",
   "strictVerification": true,
   "blockedDomains": [
     "mailinator.com", "guerrillamail.com", "guerrillamail.net", "sharklasers.com",
@@ -31,6 +31,7 @@
     "Unchecked"
   ],
   "changes": [
+    "3.2.1 · Opt-outs follow linked contacts. Verification belongs to the selected mailbox. Blocklists merge by default.",
     "Threat Level uses the higher of modeled raw and observed bounce risk (1%, 2%, 5%) or spamtrap/abuse share (any, 0.1%, 1%). Each confirmed missing SPF or DMARC record raises the result one level. This is a local estimate.",
     "Previously exported Catch-All addresses need manual confirmation after fresh verification. This never overrides suppression or current verification failures.",
     "Verification checks include conflicting columns, opt-outs and reimported quarantine data. Strict verification holds missing evidence for review.",

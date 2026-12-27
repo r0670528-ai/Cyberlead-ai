@@ -17,8 +17,8 @@ const LaunchQA = (() => {
   function snapshot(rows, suppression) {
     return {
       date: new Date().toISOString(),
-      approved: rows.filter((row) => row.status === 'Ready').map(({ data }) =>
-        [data.id, contactKeys({ ...data, id: '', email: '' })[0]?.slice(2) ?? '', data.email, Boolean(data.opener)]),
+      approved: rows.filter((row) => row.status === 'Ready').map(({ data, verified }) =>
+        [data.id, contactKeys({ ...data, id: '', email: '' })[0]?.slice(2) ?? '', data.email, Boolean(data.opener), Number(Boolean(verified))]),
       blocked: [...new Set(rows.filter((row) => row.code === 'suppression').flatMap(({ data }) => contactKeys(data)))],
       emails: [...suppression.emails],
       domains: [...suppression.domains],
@@ -26,8 +26,9 @@ const LaunchQA = (() => {
   }
 
   function compare(saved, records, mapping) {
-    const incoming = records.map((cells) => Object.fromEntries(audit.fields.map(({ key }) =>
-      [key, (cells[mapping[key]] ?? '').trim()])));
+    const checked = audit.run(records, mapping, {cap:0, strictVerification:true},
+      audit.campaignSuppression([...saved.emails,...saved.domains]));
+    const incoming = checked.map(row => row.raw);
     const incomingKeys = incoming.map((row) => contactKeys({ ...row, email: row.email.toLowerCase() }));
     const original = new Map();
     const counts = new Map();
@@ -35,8 +36,8 @@ const LaunchQA = (() => {
     const emails = new Set(saved.emails);
     const domains = new Set(saved.domains);
     const seen = new Set();
-    for (const [position, [id, profile, email, hadOpener]] of saved.approved.entries()) {
-      const contact = { email, hadOpener, position };
+    for (const [position, [id, profile, email, hadOpener, verified]] of saved.approved.entries()) {
+      const contact = { email, hadOpener, verified, position };
       for (const key of [id && '0:' + id, profile && '1:' + profile, '2:' + email].filter(Boolean)) {
         original.set(key, original.has(key) ? null : contact);
       }
@@ -60,6 +61,13 @@ const LaunchQA = (() => {
       }
       if (before?.email !== undefined && before.email !== email) issues.push('Email changed');
       if (before?.hadOpener && !row.opener) issues.push('Personalization missing');
+      const current = checked[index];
+      if (before && current.status !== 'Ready') {
+        const reason = current.signals.blocked || current.reasons.join('; ');
+        const label = current.knownBad || before.verified && !current.verified
+          ? 'Verification status changed' : 'Approval lost';
+        issues.push(label + ' · Ready → ' + current.status + ' (' + reason + ')');
+      }
       return { index, issues, matched: Boolean(before) && matches.size === 1 };
     });
     saved.approved.forEach((_, position) => {

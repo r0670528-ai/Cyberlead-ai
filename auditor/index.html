@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'sha256-K2Ap0ZAsMd822phGgoF3VfRZzK2fPi57JknnyBruzTQ='; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflare-dns.com/dns-query; worker-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-elem 'self' 'sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='; script-src-attr 'none'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'none'; style-src 'self' 'sha256-K2Ap0ZAsMd822phGgoF3VfRZzK2fPi57JknnyBruzTQ='; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflare-dns.com/dns-query; worker-src 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
@@ -73,9 +73,24 @@
         <div class="steps" aria-label="Audit progress">
           <span>1 &nbsp; Import CSV</span><span>2 &nbsp; Check mapping</span><span>3 &nbsp; Review results</span>
         </div>
+        <div class="plan-access">
+          <div><strong id="plan-tier">Starter · 500 rows per CSV</strong>
+            <p class="fine" id="plan-summary">Audit and review for free. Pro unlocks up to 50,000 rows, campaign and Clay exports, Ready JSON, Launch Pack and Claygent.</p></div>
+          <div class="inline-actions" id="plan-actions">
+            <a class="button secondary" href="/?plan=pro#pricing" target="_blank" rel="noopener noreferrer">Request Pro access</a>
+            <button type="button" class="button secondary" id="activate-open" aria-controls="activate-form" aria-expanded="false">Enter Pro key</button>
+          </div>
+          <form id="activate-form" hidden>
+            <label for="access-key">Web access key</label>
+            <div class="inline-actions"><input id="access-key" type="password" maxlength="138" autocomplete="off" required>
+              <button class="button primary" type="submit">Activate Pro</button></div>
+            <p class="fine">Only the key is sent to CyberLead for verification. Access lasts until you reload this page.</p>
+          </form>
+          <p id="access-status" role="status" hidden></p>
+        </div>
         <div class="drop" id="drop">
-          <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg><h3>Drop your lead CSV here</h3><p>Import an Apollo or Prospeo export, or map your own columns. Up to 50,000 rows.</p>
-          <div class="actions"><button class="button primary" type="button" id="choose">Choose CSV</button><button class="button secondary" type="button" id="sample">Load Sample CSV</button><button class="button secondary" type="button" id="clear-csv" data-imported hidden>Clear CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+          <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg><h3>Drop your lead CSV here</h3><p>Import an Apollo or Prospeo export, or map your own columns. Starter up to 500 rows · Pro up to 50,000.</p>
+          <div class="actions"><button class="button primary" type="button" id="choose">Choose CSV</button><button class="button secondary" type="button" id="sample">Load Sample CSV</button><span class="fine">Sample includes Pro tools</span><button class="button secondary" type="button" id="clear-csv" data-imported hidden>Clear CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
         </div>
         <p id="status" class="status" role="status" hidden></p>
         <div id="results" hidden>
@@ -323,6 +338,7 @@
         <div class="file-note" data-empty><a href="#audit">Import a CSV or try the sample →</a></div>
         <div data-imported hidden>
           <div class="workspace router-filter"><strong id="export-count"></strong><label class="filter" for="provider-filter">Export provider <select id="provider-filter"><option value="">All Ready rows</option><option>Google Workspace</option><option>Microsoft 365 / EOP</option><option>Other</option></select></label></div>
+          <p class="file-note" id="export-plan">Starter includes review and quarantine CSVs. <a href="#audit">Enter a Pro key</a> or <a href="/?plan=pro#pricing" target="_blank" rel="noopener noreferrer">request Pro access</a> for campaign exports and Claygent.</p>
           <section class="audit-panel" aria-labelledby="export-title">
             <div class="panel-heading"><h3 id="export-title">Export audited records</h3><p>Campaign exports contain only Ready rows. Confirm field mapping in the destination importer.</p></div>
             <label class="filter platform-picker" for="platform">Campaign platform <select id="platform"><option value="instantly">Instantly</option><option value="smartlead">Smartlead</option><option value="lemlist">Lemlist</option><option value="reply">Reply.io</option><option value="woodpecker">Woodpecker</option><option value="heyreach">HeyReach</option><option value="expandi">Expandi</option><option value="universal">Universal CSV</option></select></label>
@@ -381,16 +397,29 @@
             <div class="panel-heading"><h3 id="suppression-title">Suppression List (Do-Not-Contact)</h3><p>Paste opt-outs or upload a separate blocklist CSV for contacts already reached. Matches exact email addresses or domains and applies to every campaign export.</p></div>
             <label class="field-label" for="suppression-text">Emails and domains, separated by commas or newlines</label>
             <textarea id="suppression-text" rows="3" placeholder="contact@example.com&#10;example.org"></textarea>
-            <div class="inline-actions"><label class="button secondary file-button" for="suppression-file">Upload CSV / TXT</label><input id="suppression-file" class="visually-hidden" type="file" accept=".csv,.txt,text/csv,text/plain"><button class="button secondary" id="clear-suppression" type="button" hidden>Remove uploaded list</button></div>
+            <div class="inline-actions" id="draft-actions" hidden>
+              <button type="button" class="button primary" id="merge-edit">Merge Blocklist</button>
+              <button type="button" class="button secondary" id="replace-edit">Replace Blocklist</button>
+              <button type="button" class="button secondary" id="discard-edit">Discard draft</button>
+            </div>
+            <div class="inline-actions" id="upload-actions">
+              <button type="button" id="merge-suppression" class="button primary">Merge Blocklist</button>
+              <button type="button" id="replace-suppression" class="button secondary">Replace Blocklist</button>
+              <input id="suppression-file" hidden type="file" accept=".csv,.txt,text/csv,text/plain">
+              <input id="replace-file" hidden type="file" accept=".csv,.txt,text/csv,text/plain">
+              <button class="button secondary" id="clear-suppression" type="button" hidden>Dismiss failed upload</button>
+            </div>
             <p id="suppression-status" class="fine" role="status"></p>
             <p id="list-save-status" class="fine" role="status"></p>
-            <p class="fine">Uploaded entries appear in the text box when this workspace is reopened.</p>
+            <p class="fine">CSV / TXT uploads merge by default. Additions save locally. Removing entries requires confirmed replacement. Unfinished edits pause exports.</p>
           </section>
           <section class="workspace tool-card">
             <div class="tool-title"><h3>Agency-wide blocklist</h3><output id="agency-block-count" class="score-pill">0</output></div>
             <p class="fine">These entries apply across every client workspace in this browser, alongside each client’s own suppression list.</p>
             <label for="agency-blocklist">Emails or domains</label><textarea id="agency-blocklist" rows="4" maxlength="1000000" placeholder="name@example.com&#10;example.org"></textarea>
-            <div class="inline-actions"><label class="button secondary file-button" for="agency-block-file">Import CSV / TXT</label><input class="visually-hidden" id="agency-block-file" type="file" accept=".csv,.txt,text/csv,text/plain"><button id="agency-block-save" class="button primary" type="button">Save global blocklist</button></div>
+            <div class="inline-actions"><label class="button secondary file-button" for="agency-block-file">Import CSV / TXT</label><input class="visually-hidden" id="agency-block-file" type="file" accept=".csv,.txt,text/csv,text/plain"><button id="agency-block-save" class="button primary" type="button">Merge Blocklist</button>
+              <button id="agency-block-replace" class="button secondary" type="button">Replace Blocklist</button>
+              <button id="agency-block-cancel" class="button secondary" type="button" hidden>Discard draft</button></div>
             <p class="fine" id="agency-block-status" role="status"></p>
           </section>
         </div>

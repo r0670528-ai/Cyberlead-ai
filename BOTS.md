@@ -11,7 +11,9 @@ Use Node.js 22.12+ and install from the root lockfile. Keep secrets in function 
 
 ## Telegram
 
-Use the existing `/api/telegram` webhook. Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`. Configure the same secret as Telegram's webhook `secret_token`. Private CSV, text and activation commands require a verified webhook. Keep `ADMIN_CHAT_ID` for order messages. Start drafts with `/check` so they are handled as checks. Ordinary free-form messages may be forwarded as orders.
+The `/api/telegram` webhook requires `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` and `ADMIN_CHAT_ID`. Configure the same secret as Telegram's webhook `secret_token`. POST requests return 503 when configuration is incomplete and 403 when the supplied secret is missing or incorrect. Rotate any credentials shared in plain text before deployment.
+
+Start a private draft check with `/check`. Only a private `/order description` sends the description, username and chat ID to the configured administrator. An ordinary message or service button never submits an order.
 
 ## Slack
 
@@ -23,6 +25,6 @@ Upload one CSV directly in a bot DM. Files in public channels are ignored. The s
 
 - Telegram accepts `/dns example.com [selector]` and `/check draft text`. Slack accepts `/cyberlead dns example.com [selector]` and `/cyberlead check draft text`. DNS reports are shared in the Slack channel. Text and activation responses are ephemeral. DKIM probes report published keys only. Supply the selector from a signed message when the default probes miss it.
 - Send a UTF-8 CSV with Email, First Name, Company Name and Email Status. Include the original verification and opt-out fields. Strict mode holds missing evidence for review. Add Instantly or Smartlead to the caption to select one export, or omit it for both. Only Ready contacts are exported, with the default one-contact-per-company rule. Zero eligible rows produce a report without files.
-- The bot processes files in memory. The messaging service holds the original and returned files. Browser-only settings and suppression lists are unavailable to the bots. Apply opt-outs before sending files. Use the web auditor for local-only audits.
+- The bot processes files in memory. The messaging service holds the original and returned files. Browser-only settings and suppression lists are unavailable to the bots. Apply opt-outs before sending files. Use the web auditor for local-only audits. Opt-outs and explicit role-based or do-not-mail results block linked records, even through multiple merges. An address verified only in a different email slot stays in review.
 - Flight Score is the percentage routed, capped at 99 for a partial list. Bounce risk is modeled. The bot checks up to 500 eligible domains per file. Unconfirmed MX, including timeouts and domains beyond that limit, requires review. Retry with smaller batches.
 - The browser and both bots apply the shared public disposable-domain list in core/rules/complianceRules.json. For additional server-only exclusions set CYBERLEAD_BOT_SUPPRESSION to comma, whitespace or semicolon separated emails and domains in the function environment. This list applies to all bot users. Never store private contacts in the public rules file.

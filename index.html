@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-elem 'self' 'sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='; script-src-attr 'none'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'none'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
@@ -11,7 +11,7 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
-<meta name="robots" content="noindex"><link rel="stylesheet" href="/assets/mascot.css"><script type="module" src="/assets/mascot.js"></script><script type="module" src="/assets/home.js"></script>
+<link rel="stylesheet" href="/assets/mascot.css"><script type="module" src="/assets/mascot.js"></script><script type="module" src="/assets/home.js"></script>
 </head>
 <body class="home-page">
 <header class="top site-header"><div class="shell top-inner"><a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a><nav aria-label="Main navigation"><a href="/" aria-current="page">Overview</a><a href="/auditor">Auditor</a><a class="nav-case" href="/#cases">Case Studies</a><a class="nav-price" href="/#pricing">Pricing</a></nav><a class="button primary head-cta" href="/auditor">Open auditor ↗</a></div></header>
@@ -62,13 +62,13 @@
 
 <section class="shell pricing" id="pricing" aria-labelledby="pricing-title">
       <p class="eyebrow">PRICING</p><h2 id="pricing-title">Audits to full launch support.</h2>
-      <p class="fine">The preview workspace includes Pro tools. Orders and payment instructions are handled by email.</p>
+      <p class="fine">Try Pro tools with sample data. To use Pro with your CSV, request a web key. Invoices and access keys are sent by email.</p>
       <p class="fine">Flexible B2B Payment: Card Invoice (USD/EUR) or USDT (TRC-20) • Delivery within 24h</p>
       <div class="plans pricing-grid">
 
-<article class="plan"><h3>Starter</h3><p class="price">$0 <small>Free</small></p><ul><li>Browser-based Pre-Flight Audit for up to 200 rows</li></ul><button class="button secondary" type="button" data-order="starter">Start free</button></article>
+<article class="plan"><h3>Starter</h3><p class="price">$0 <small>Free</small></p><ul><li>Up to 500 rows per CSV in your browser</li><li>Manual Review and Quarantine CSVs</li></ul><a class="button secondary" href="/auditor">Start free</a></article>
 
-<article class="plan"><h3>Pro Unlimited</h3><p class="price">$19 <small>/ mo</small></p><ul><li>Unlimited audits of CSVs up to 50,000 rows</li><li>All three CSV exports</li><li>Claygent Prompt Builder</li></ul><button class="button secondary" type="button" data-order="pro">Choose Pro</button></article>
+<article class="plan"><h3>Pro Unlimited</h3><p class="price">$19 <small>/ mo</small></p><ul><li>Unlimited audits of CSVs up to 50,000 rows</li><li>Campaign, Clay and Ready JSON exports</li><li>Claygent Prompt Builder</li></ul><button class="button secondary" type="button" data-order="pro">Request Pro access</button></article>
 
 <article class="plan"><h3>Done-For-You Verified Leads</h3><p class="price">$99</p><ul><li>500 verified ICP leads sourced and enriched through Apollo + Prospeo + Clay</li></ul><button class="button secondary" type="button" data-order="leads">Choose verified leads</button></article>
 
