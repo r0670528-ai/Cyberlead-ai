@@ -1,6 +1,6 @@
 {
   "lastUpdated": "Dec 2026",
-  "revision": "3.2.2",
+  "revision": "3.2.3",
   "strictVerification": true,
   "blockedDomains": [
     "mailinator.com", "guerrillamail.com", "guerrillamail.net", "sharklasers.com",
@@ -31,6 +31,7 @@
     "Unchecked"
   ],
   "changes": [
+    "3.2.3 · More CRM opt-out and catch-all columns are recognized. Blocked domains include subdomains, and alternate addresses are checked against blocklists. Unclear catch-all values require review.",
     "3.2.2 · Opt-outs follow source IDs and personal LinkedIn profiles even when ignored. Alternate addresses on opted-out contacts are excluded. Catch-all qualifiers and invalid verification dates require review.",
     "3.2.1 · Opt-outs follow linked contacts. Verification belongs to the selected mailbox. Blocklists merge by default.",
     "Threat Level uses the higher of modeled raw and observed bounce risk (1%, 2%, 5%) or spamtrap/abuse share (any, 0.1%, 1%). Each confirmed missing SPF or DMARC record raises the result one level. This is a local estimate.",

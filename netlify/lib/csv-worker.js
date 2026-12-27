@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
 import { randomInt } from 'node:crypto';
-import { CSV, detect, run, campaignSuppression, readSuppression } from '../../core/auditorEngine.js';
+import { CSV, detect, run, campaignSuppression, parseBlocklist } from '../../core/auditorEngine.js';
 import { buildExport, checkedCSV, platforms } from '../../core/platformAdapter.js';
 import { rules } from '../../core/complianceShield.js';
 import { flight, passLines } from '../../core/proof.js';
@@ -18,7 +18,9 @@ async function processFile({text, tier, caption, rowLimit}) {
   if (mapping.email<0) throw new InputError('No email column detected. Use Email, First Name and Company Name headers.');
   const options = {normalize:true,cleanFirst:true,cleanCompany:true,cap:1,now:Date.now(),strictVerification:rules.strictVerification};
   const configured = process.env.CYBERLEAD_BOT_SUPPRESSION?.trim();
-  const stop = campaignSuppression(configured ? readSuppression(configured.replace(/\s+/g, '\n'), 'bot.txt') : []);
+  // One bad server entry must not stop every audit. The valid ones still apply.
+  const blocklist = parseBlocklist((configured || '').replace(/[\s,;]+/g, '\n'));
+  const stop = campaignSuppression(blocklist.entries);
   let rows = run(data,mapping,options,stop);
   const domains = new Set();
   for (const row of rows) {
@@ -46,12 +48,13 @@ async function processFile({text, tier, caption, rowLimit}) {
   lines.push('Ready '+ready.length+' | Review '+review+' | Excluded '+(rows.length-review-ready.length));
   const pending = rows.filter(row=>row.code==='mx-pending').length;
   if (pending) lines.push('MX pending: '+pending+' held for review. Retry in a smaller batch.');
+  if (blocklist.invalid.length) lines.push('Server blocklist: '+blocklist.invalid.length+' invalid entries skipped. Notify the bot administrator.');
   if (!ready.length) lines.push('No campaign export. Check Email Status, MX, names and opener evidence.');
   const files = ready.length ? selected.map(platform=>{
     const {csv} = checkedCSV(CSV,buildExport(rows,'instantly',false,platform,'',stop));
     return {name:card.id+'-'+platform+'.csv',bytes:Buffer.from(csv,'utf8')};
   }) : [];
-  return {summary:lines.join('\n'),files};
+  return {summary:lines.join('\n'),files,invalidBlocklist:blocklist.invalid};
 }
 // .js follows the package type both in local ESM and Netlify's CommonJS archive.
 processFile(workerData).then(

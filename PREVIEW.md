@@ -1,4 +1,4 @@
-# CyberLead AI v3.2.2 · Consent & Verification Hardening
+# CyberLead AI v3.2.3 · Consent, Suppression & Catch-All Coverage
 
 Run `npm run preview` and open http://127.0.0.1:4185. The 3D scene uses local Three.js 0.179.1 modules with a static fallback when WebGL is unavailable. Only explicit DNS checks contact Cloudflare. The static site uses no bundler.
 
@@ -10,9 +10,11 @@ Run `npm run build` to copy the public files listed in `static-files.js` into `d
 
 ## Consent and verification
 
-The browser and both bot workers use the same CSV rules. A CRM opt-out, unsubscribe reason or withdrawn subscription overrides a valid mailbox. Ignoring a contact ID or personal LinkedIn profile only changes the visible mapping. The audit still checks those source identifiers for opt-outs. An alternate address listed for an opted-out contact is excluded wherever it appears as a primary address in that import. This exact match does not merge separate people.
+The browser and both bot workers use the same CSV rules. A CRM opt-out, unsubscribe reason or withdrawn subscription overrides a valid mailbox. Ignoring a contact ID or personal LinkedIn profile only changes the visible mapping. The audit still checks those source identifiers for opt-outs. An alternate address listed for an opted-out contact is excluded wherever it appears as a primary address in that import. This exact match does not merge separate people. Consent columns with CRM scope words (Has Opted Out, Global Unsubscribe, Marketing Consent) are recognized. FALSE in an opt-in column counts as an opt-out, and an empty cell is neutral.
 
-Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates and verification older than 180 days require manual review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
+A blocked domain includes its subdomains. Alternate addresses are checked against the blocklist by address and by company domain. For free and disposable providers only the exact alternate address counts.
+
+Unknown, risky or unrecognized values in a catch-all column require manual review. Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates and verification older than 180 days require manual review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
 
 ## Web access
 

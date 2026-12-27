@@ -1,10 +1,10 @@
 import { baseKeys, platformHeaders, buildExport, checkedCSV, detectSchema, companyOnlyRows } from './platformAdapter.js';
-import { assessContact, personalProfile, cleanText, importedMX, validFallback, safetyColumns, verificationSignals, rules as policy } from './complianceShield.js';
+import { assessContact, personalProfile, cleanText, importedMX, validFallback, safetyColumns, verificationSignals, matchesSuppression, rules as policy } from './complianceShield.js';
 import { analyzeCopy, copyIssues } from './spamShield.js';
 export { detectSchema, baseKeys, platformHeaders, buildExport, checkedCSV };
 import { CSV } from './csv.js';
 export { dns, mxResult, auditDomain } from './dns.js';
-export { CSV, copyIssues };
+export { CSV, copyIssues, matchesSuppression };
 
 // Keep the raw address only in the current input. The browser persists just
 // 128 bits of SHA-256 per normalized mailbox, never a row or an approval.
@@ -35,7 +35,7 @@ const Audit = (() => {
     { key: 'title', label: 'Job Title', aliases: 'job title|title|position|role|person title|headline|current position|current job title|job position|position title' },
     { key: 'verification', label: 'Email Verification Status', aliases: 'verification|email verification status|email status|verification status|deliverability status|email verification|email deliverability|email result|email verification result|email validation|email validation status|email status 1|email type|email 1 status|status|email validity' },
     { key: 'id', label: 'Contact ID', aliases: 'cyberlead contact id|contact id|lead id|external record id|person id|apollo contact id' },
-    { key: 'catchAll', label: 'Catch-All', aliases: 'catch all|is catch all|accept all|is accept all|catchall|email catch all|email is catch all|email domain catch all|domain catch all' },
+    { key: 'catchAll', label: 'Catch-All', aliases: 'catch all|is catch all|accept all|is accept all|catchall|email catch all|email is catch all|email domain catch all|domain catch all|catch all status|email catch all status|primary email catch all status|domain catch all status|accepts all' },
     { key: 'domainStatus', label: 'Domain Status', aliases: 'domain status|email domain status|website status|domain health|domain state|domain type|website state' },
     { key: 'verifiedAt', label: 'Last Verified', aliases: 'last verified|email last verified|email last verified at|last verified at|verified at|email verified at|last verification date|email last verified date' },
     { key: 'mxHost', label: 'MX Host', aliases: 'mx host|mx exchange|mx records|mx record|mx server|mx' },
@@ -179,16 +179,27 @@ const Audit = (() => {
         const host = domain(cells[i].trim());
         if (host) (sourceDomains ??= []).push(host);
       }
+      // An alternate mailbox can match the blocklist. Free and disposable
+      // providers identify no company, so only the exact address counts there.
+      let alternateEmails, alternateDomains;
+      for (const i of mapping.safety?.addresses ?? []) {
+        if (i === mapping.email || !cells[i]) continue;
+        for (const value of cells[i].toLowerCase().split(/[\s,;|]+/)) {
+          if (!validEmail(value)) continue;
+          (alternateEmails ??= []).push(value);
+          const host = value.split('@')[1];
+          if (!free.has(host) && !guardedDomain(host)) (alternateDomains ??= []).push(host);
+        }
+      }
       const row = { index, raw, data, profile, emailDomain, websiteDomain, companyValid, normalizedCompany,
-        sourceDomains,
+        sourceDomains, sourceWebsite: parsedWebsite, alternateEmails, alternateDomains,
         status: 'Ready', reasons: [], code: '', cleanedCompany: company !== raw.company, mx,
         signals, strictVerification, requireMX: Boolean(rules.mxApplied),
         ...assessContact(raw, email, mx, now, signals, cells, mapping) };
       row.hardFailure = Boolean(email && (!emailDomain || ['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound'].includes(signals.blocked) || row.dead || ['null','nxdomain'].includes(mx?.status)));
       const exclude = (code, reason) => Object.assign(row, { status: 'Excluded', code, reasons: [reason] });
-      if (stop.emails.has(email) || stop.domains.has(parsedWebsite) || stop.domains.has(emailDomain.replace(/^www\./, '')) ||
-          sourceDomains?.some(host => stop.domains.has(host))) {
-        if (disposable.has(emailDomain)) return exclude('guard', 'Deliverability Typo Guard: disposable provider');
+      if (matchesSuppression(row, stop)) {
+        if (emailDomain && !stop.emails.has(email) && guardedDomain(emailDomain)) return exclude('guard', 'Deliverability Typo Guard: disposable provider');
         return exclude('suppression', 'Matched the suppression list');
       }
       if (rules.excluded?.has(index)) return exclude('user', 'Excluded during guided review');
@@ -389,8 +400,8 @@ export function campaignSuppression(entries = []) {
   return stop;
 }
 
-// A malformed edit never replaces the last valid list, even partially.
-export function blocklistEntries(text) {
+// Report bad lines without their contents, which can be private addresses.
+export function parseBlocklist(text) {
   const entries = [];
   const invalid = [];
   text.split(/\r\n?|\n/).forEach((line, i) => {
@@ -402,8 +413,14 @@ export function blocklistEntries(text) {
       else entries.push(...item.emails,...item.domains);
     }
   });
+  return { entries: [...new Set(entries)], invalid };
+}
+
+// A malformed edit never replaces the last valid list, even partially.
+export function blocklistEntries(text) {
+  const { entries, invalid } = parseBlocklist(text);
   if (invalid.length) throw Error('Check email or domain on line(s) ' + [...new Set(invalid)].slice(0,8).join(', ') + '. Use commas or newlines.');
-  return [...new Set(entries)];
+  return entries;
 }
 
 export function mergeBlocklist(existing, incoming, replace = false) {

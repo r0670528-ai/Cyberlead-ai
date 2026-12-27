@@ -41,5 +41,5 @@ export const server = createServer(async (request, response) => {
     }).end(request.method === 'HEAD' ? undefined : data);
   } catch { response.writeHead(404).end('Not found'); }
 }).listen(port, '127.0.0.1', () => {
-  console.log('CyberLead v3.2.2 preview: http://127.0.0.1:' + server.address().port);
+  console.log('CyberLead v3.2.3 preview: http://127.0.0.1:' + server.address().port);
 });
