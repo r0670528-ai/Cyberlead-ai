@@ -71,6 +71,58 @@ function txtRecords(answer) {
     record.replace(/"\s*"/g, '').replace(/^"|"$/g, '')).trim());
 }
 
+const hostname = /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.?$/i;
+const quote = text => '"' + (text.length > 80 ? text.slice(0,79) + '…' : text) + '"';
+const target = value => hostname.test(value) || (/%\{/.test(value) && !/%(?!\{[a-z]\d*r?[.\-+,/_=]*\}|[%_-])/i.test(value));
+
+function spfTerm(term) {
+  const modifier = /^([a-z][a-z0-9_.-]*)=(.*)$/i.exec(term);
+  if (modifier) return !/^(?:redirect|exp)$/i.test(modifier[1]) || target(modifier[2]);
+  const [, name, value, cidr] = /^[-~+?]?([a-z0-9]+)(?::([^/]*(?:%\{[^}]*\}[^/]*)*))?((?:\/.*)?)$/i.exec(term) ?? [];
+  const kind = name?.toLowerCase();
+  const prefix = (text, max) => !text || (/^\/\d{1,3}$/.test(text) && Number(text.slice(1)) <= max);
+  if (kind === 'all') return value === undefined && !cidr;
+  if (['include','exists'].includes(kind)) return !cidr && target(value ?? '');
+  if (kind === 'ptr') return !cidr && (value === undefined || target(value));
+  if (['a','mx'].includes(kind)) {
+    const [, v4, v6] = /^(\/\d+)?(?:\/(\/\d+))?$/.exec(cidr) ?? [null, '/x'];
+    return (value === undefined || target(value)) && prefix(v4,32) && prefix(v6,128);
+  }
+  if (kind === 'ip4') return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value ?? '') && value.split('.').every(n => Number(n) <= 255) && prefix(cidr,32);
+  if (kind === 'ip6') {
+    try { return /^[0-9a-f:.]+$/i.test(value ?? '') && Boolean(new URL('http://[' + value + ']/')) && prefix(cidr,128); }
+    catch { return false; }
+  }
+  return false;
+}
+
+// One malformed term makes receivers return permerror for the whole record.
+function spfIssue(record) {
+  const terms = record.split(/\s+/).slice(1).filter(Boolean);
+  const i = terms.findIndex(term => !spfTerm(term));
+  if (i < 0) return '';
+  const next = terms[i + 1];
+  if (next && !spfTerm(next) && /^[-~+?]?(?:include|exists|redirect|exp|a|mx|ptr|ip4|ip6)[:=]/i.test(terms[i]) &&
+      spfTerm(terms[i] + next)) return 'Remove the space in ' + quote(terms[i] + ' ' + next);
+  return 'Invalid SPF term ' + quote(terms[i]);
+}
+
+// Receivers silently drop unusable report addresses, so no reports ever arrive.
+function reportIssue(record) {
+  for (const part of record.split(';')) {
+    const [, tag, list] = /^\s*(rua|ruf)\s*=(.*)$/is.exec(part) ?? [];
+    if (!tag) continue;
+    for (const raw of list.split(',')) {
+      const uri = raw.trim();
+      const [, address] = /^mailto:([^\s@!]+@[^\s@!]+?)(?:!\d+[kmgt]?)?$/i.exec(uri) ?? [];
+      if (!address || !hostname.test(address.split('@')[1])) {
+        return 'Invalid ' + tag.toLowerCase() + ' address ' + quote(uri) + '. Use mailto:name@example.com';
+      }
+    }
+  }
+  return '';
+}
+
 function assessPolicy(answer, spf, strictSpf) {
   if (answer.status === 'unknown') return { status: 'unknown' };
   const version = spf ? /^v=spf1(?:\s|$)/i : /^v=DMARC1(?:\s*;|$)/i;
@@ -79,14 +131,16 @@ function assessPolicy(answer, spf, strictSpf) {
   if (records.length > 1) return { status: 'warning', multiple: true };
   if (spf) {
     const qualifier = records[0].match(/(?:^|\s)([-~+?]?)all(?:\s|$)/i)?.[1];
-    return { status: !strictSpf || ['-', '~'].includes(qualifier) ? 'ok' : 'warning', qualifier };
+    const issue = spfIssue(records[0]);
+    return { status: !issue && (!strictSpf || ['-', '~'].includes(qualifier)) ? 'ok' : 'warning', qualifier, ...(issue && { issue }) };
   }
   const values = key => records[0].split(';').map(part => part.trim().toLowerCase())
     .filter(part => part.split('=')[0].trim() === key).map(part => part.slice(part.indexOf('=') + 1).trim());
   const policies = values('p'), pct = values('pct');
   const policy = policies.length === 1 ? policies[0] : '';
   const strict = rules.strictPolicies.includes(policy) && (!pct.length || (pct.length === 1 && pct[0] === '100'));
-  return { status: strict ? 'ok' : 'warning', policy, strict };
+  const issue = reportIssue(records[0]);
+  return { status: strict && !issue ? 'ok' : 'warning', policy, strict, ...(issue && { issue }) };
 }
 
 // A selector lookup can show a published key, never prove a message was signed.

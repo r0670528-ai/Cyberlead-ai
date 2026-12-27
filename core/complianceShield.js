@@ -41,7 +41,7 @@ const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().r
 const vendors = /(?:prospeo|apollo(?:io)?|zerobounce|neverbounce|hunter(?:io)?|snov(?:io)?|^zb)/g;
 const negative = new Set(['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound',
   'donotmail','donotcontact','donotemail','dnc','spamtrap','abuse','disposable','unsubscribed','unsubscribe',
-  'optout','optedout','suppressed','blocked','blacklisted','invalidemail','spamcomplaint',
+  'optout','optedout','suppressed','complained','blocked','blacklisted','invalidemail','spamcomplaint',
   'unsubscribedfromallemail','unsubscribedfromallemails','hasoptedoutofemail','hasoptedofemail','optedoutofemail',
   'rolebased','rolebasedemail','rolebasedaddress','rolemailbox','roleaccount']);
 const uncertain = new Set(['risky','unknown','unverified','unverifiable','notverified','inconclusive','uncertain','pending']);
@@ -50,22 +50,44 @@ const yes = new Set(['yes','y','true','1','on','x']);
 const no = new Set(['no','n','false','0','off','none']);
 const catchAllToken = token => /^(?:catch|accept)all(?:domain)?$/.test(token);
 const consentVeto = /^(?:unsubscrib|optout|optedout|hasopted|donotmail|donotcontact|donotemail|dnc|suppressed)/;
-const subscriptionOK = new Set(['subscribed','optedin','optin','doubleoptin','singleoptin','active','confirmed','granted','given','yes','true','1']);
-const subscriptionOff = new Set(['notsubscribed','neversubscribed','notoptedin','revoked','withdrawn','no','false','0']);
+const consentClear = new Set(['subscribed','optedin','optin','clear','clean','ok','allowed','contactable','notlisted']);
+const subscriptionOK = new Set(['y','on','allowed','permitted','subscribed','optedin','optin','doubleoptin','singleoptin','active','confirmed','granted','given','yes','true','1']);
+const subscriptionOff = new Set(['n','off','denied','refused','disallowed','notallowed','notpermitted','notsubscribed','neversubscribed','notoptedin','revoked','withdrawn','no','false','0']);
 const withdrawn = new Set(['notsubscribed','neversubscribed','notoptedin','revoked','withdrawn']);
 const words = { 'да': 'yes', 'нет': 'no' };
 const flagToken = value => words[String(value ?? '').trim().toLowerCase()] ?? normalize(value);
 const blank = value => !value || /^(?:[-–—]+|n\/?a|null)$/i.test(value);
-const denied = value => /^(?:not|never|no)[\s_-]*(?:unsubscribed?|opt(?:ed)?[\s_-]*out|suppressed)$/i.test(value);
+const denied = value => /^(?:not|never|no)[\s_-]*(?:(?:on|in)[\s_-]*)?(?:the[\s_-]*)?(?:unsub(?:scribed?)?|opt(?:ed)?[\s_-]*out|suppressed|dnc|do[\s_-]*not[\s_-]*(?:contact|email|mail))(?:[\s_-]*list)?$/i.test(value);
+
+// Tags and reply outcomes are free text. They can veto a contact, never verify
+// or hold one, and ordinary labels stay neutral.
+const labelColumn = /^(?:contact|person|lead|prospect|crm)*(?:tags?|labels?|lists?|listname)$|^(?:email|lead|contact|last|latest)*(?:reply|response)(?:status|type|category|label|outcome|result)$|^(?:contact|lead)?lifecyclestage$/;
+const labelStop = new Set(['stop','remove','removeme','takemeoff']);
+function labelVeto(value) {
+  for (const raw of String(value ?? '').split(/[;,|/\r\n[\]"]+/)) {
+    const part = raw.trim();
+    if (!part || denied(part)) continue;
+    const token = normalize(part);
+    if (negative.has(token)) return token;
+    const phrase = normalize(unsafePart.exec(part)?.[1]);
+    if (consentVeto.test(phrase)) return phrase;
+    if (labelStop.has(token) || /(?:^|[^a-z0-9])(?:dnc|unsub)(?=$|[^a-z0-9])/i.test(part) ||
+        (/отписа|не\s+писать/i.test(part) && !/не\s+отписа/i.test(part))) return 'unsubscribed';
+  }
+  return '';
+}
 
 // CRM scope words around a consent field do not change its meaning.
 const scope = /^(?:contact|person|lead|prospect|user|primary|work|business|email\d*|is|has|have|globally|global|marketing|sales|newsletter|gdpr)+/;
 function consentKind(flag, header) {
-  if (/отпис/i.test(header)) return 'out';
+  if (/отпис|не\s+(?:писать|беспокоить|контактировать|связываться)/i.test(header)) return 'out';
   const core = flag.replace(scope, '');
   // Links appear on every row, and phone or SMS preferences are not email consent.
   if (/(?:url|link|token|page|count|rate)s?$|sms|phone|call|whatsapp/.test(core)) return '';
   if (/^(?:unsubscrib|optedout|optout|donot(?:mail|email|contact))/.test(core)) return 'out';
+  if (/^(?:dnc|unsub)(?:bed|status|flag|list|reason|date|time|at|on)?$/.test(core)) return 'out';
+  if (/^(?:can|may|allow|okto)(?:be)?(?:email|mail|contact)(?:ed)?$/.test(core) ||
+      (/^(?:permission|allowed)(?:status)?$/.test(core) && /email|marketing|newsletter|contact|gdpr/i.test(header))) return 'in';
   if (/^(?:subscribed|subscriptionstatus|opt(?:ed)?in|consent(?:ed|given)?)(?:status)?$/.test(core)) return 'in';
   return '';
 }
@@ -98,7 +120,7 @@ function mailboxSlot(key) {
 
 export function safetyColumns(headers) {
   const result = { statuses: [], flags: [], consentFlags: [], subscriptions: [], catchAll: [], mailboxCatchAll: new Set(), review: [], complaints: [],
-    leadStatuses: [], slots: [], addresses: [], generic: [] };
+    leadStatuses: [], labels: [], slots: [], addresses: [], generic: [] };
   headers.forEach((header, i) => {
     const full = normalize(header);
     const source = full.replace(vendors, '');
@@ -108,14 +130,15 @@ export function safetyColumns(headers) {
     const flag = key.replace(/^(?:contact|email\d*|person|is)+/, '');
     if (key === 'leadstatus') result.leadStatuses.push(i);
     if (key === 'status' && full === key) result.generic.push(i);
-    if (['spamtrap','abuse','spamcomplaint'].includes(flag)) result.complaints.push(i);
+    if (labelColumn.test(key)) { result.labels.push(i); return; }
+    if (['spamtrap','abuse','spamcomplaint','complained'].includes(flag)) result.complaints.push(i);
     const consent = consentKind(flag, header);
-    const knownCatchAll = catchAllToken(flag.replace(/^domain(?:is)?/,'')) || flag === 'allaccepting';
+    const knownCatchAll = catchAllToken(flag.replace(/^domain(?:is)?/,'').replace(/(?:email|mailbox|address)$/,'')) || flag === 'allaccepting';
     if (consent === 'in') result.subscriptions.push(i);
     else if (consent === 'out' || /^unsubscribed?reason$/.test(flag) || /^(?:unsubscribed?|optedout|optout)(?:at|date)$/.test(flag) ||
       (negative.has(flag) && consentVeto.test(flag))) result.consentFlags.push(i);
     else if (negative.has(key) || negative.has(flag)) result.flags.push(i);
-    else if (knownCatchAll || /^(?:primary|work|business|email\d*|domain|mx|smtp|server|is|has)*(?:catch|accepts?)all(?:domain)?(?:status|result|check|flag|detected)?$/.test(flag)) {
+    else if (knownCatchAll || /^(?:primary|work|business|email\d*|domain|mx|smtp|server|is|has)*(?:catch|accepts?)all(?:domain|email|mailbox|address)?(?:status|result|check|flag|detected)?$/.test(flag)) {
       result.catchAll.push(i);
       if (!knownCatchAll && source.includes('email')) result.mailboxCatchAll.add(i);
     }
@@ -176,7 +199,7 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   for (const i of columns?.consentFlags ?? []) {
     const text = String(cells[i] ?? '').trim();
     const token = flagToken(text);
-    if (blank(text) || no.has(token) || denied(text) || ['subscribed','optedin','optin'].includes(token)) continue;
+    if (blank(text) || no.has(token) || denied(text) || consentClear.has(token)) continue;
     // Reason text can be in any language, even when its ASCII token is empty.
     if (['active','pending','unknown'].includes(token)) review = 'Unconfirmed email subscription status';
     else optedOut = true;
@@ -191,6 +214,13 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   for (const i of columns?.flags ?? []) {
     const token = normalize(cells[i]);
     if (token && !no.has(token)) blocked = 'suppression';
+  }
+  for (const i of columns?.labels ?? []) {
+    const veto = labelVeto(cells[i]);
+    if (!veto) continue;
+    blocked = veto;
+    if (consentVeto.test(veto)) optedOut = true;
+    if (['spamtrap','abuse','spamcomplaint','complained'].includes(veto)) complaint = true;
   }
   function readCatchAll(value) {
     const verdict = catchAllVerdict(value);
@@ -234,6 +264,8 @@ function verificationAge(value, now) {
   if (!iso && !us) return 'invalid';
   const [,year,month,day] = iso || ['',us[3],us[1],us[2]];
   if (+month < 1 || +month > 12 || +day < 1 || +day > new Date(Date.UTC(+year,+month,0)).getUTCDate()) return 'invalid';
+  // One day of tolerance covers local dates ahead of UTC.
+  if (stamp - now > 86400000) return 'invalid';
   return now - stamp > rules.staleDays * 86400000 ? 'stale' : 'current';
 }
 

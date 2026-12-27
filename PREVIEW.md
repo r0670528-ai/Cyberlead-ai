@@ -1,4 +1,4 @@
-# CyberLead AI v3.2.3 · Consent, Suppression & Catch-All Coverage
+# CyberLead AI v3.2.4 · DNS Syntax & Opt-Out Coverage
 
 Run `npm run preview` and open http://127.0.0.1:4185. The 3D scene uses local Three.js 0.179.1 modules with a static fallback when WebGL is unavailable. Only explicit DNS checks contact Cloudflare. The static site uses no bundler.
 
@@ -14,7 +14,11 @@ The browser and both bot workers use the same CSV rules. A CRM opt-out, unsubscr
 
 A blocked domain includes its subdomains. Alternate addresses are checked against the blocklist by address and by company domain. For free and disposable providers only the exact alternate address counts.
 
-Unknown, risky or unrecognized values in a catch-all column require manual review. Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates and verification older than 180 days require manual review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
+Unknown, risky or unrecognized values in a catch-all column require manual review. Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates, dates more than one day in the future and verification older than 180 days require manual review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
+
+Tags, list names, lifecycle stages and reply outcomes exclude a contact only when they contain an explicit opt-out, complaint or invalid status. Other labels are neutral. FALSE in an email permission column counts as an opt-out.
+
+An SPF record with a malformed term (for example a space inside `include:`) or a DMARC record with an unusable `rua` or `ruf` address needs review and does not pass sender approval. The check covers syntax only. It does not resolve nested includes or count SPF lookups.
 
 ## Web access
 

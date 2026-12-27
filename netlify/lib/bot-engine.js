@@ -107,13 +107,13 @@ async function dnsReport(arg) {
   const keys = published.length ? 'Published at '+published.map(k=>k.selector).join(', ') :
     'Unconfirmed. '+missing.map(k=>k.selector+' ('+k.status+')').join(', ');
   const spfText = spf.multiple ? 'Multiple records' : ['ok','warning'].includes(spf.status) ?
-    'v=spf1 '+(spf.qualifier===undefined?'(no all)':spf.qualifier+'all') : spf.status;
+    'v=spf1 '+(spf.qualifier===undefined?'(no all)':spf.qualifier+'all')+(spf.issue?' · '+spf.issue:'') : spf.status;
   return [
     'DNS · '+domain,
     icon(mx.status)+' MX · '+(mx.nullMx?'Null MX':mx.providers?.map(p=>p==='custom'?'Other / gateway':p).join(', ')||mx.status),
     icon(spf.status)+' SPF · '+spfText,
     (published.length?'✅':'⚠️')+' DKIM · '+keys,
-    icon(dmarc.status)+' DMARC · '+(dmarc.multiple?'Multiple records':policy)+(dmarc.strict?' (strict)':' (strict enforcement unconfirmed)'),
+    icon(dmarc.status)+' DMARC · '+(dmarc.multiple?'Multiple records':policy)+(dmarc.strict?' (strict)':' (strict enforcement unconfirmed)')+(dmarc.issue?' · '+dmarc.issue:''),
     verdict==='ok'?'DNS baseline passed. Verify signing and alignment in a test message.':'Review DNS before launch. For custom DKIM, run /dns domain selector.',
   ].join('\n');
 }

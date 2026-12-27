@@ -567,11 +567,12 @@ async function checkSendingDomain() {
     mx.status === 'ok' ? 'Found · ' + mx.providers.join(', ') + ' · ' + mx.hosts.map(({ exchange }) => exchange).join(', ') :
       mx.status === 'unknown' ? unavailable : mx.nullMx ? 'Null MX · Domain does not accept email.' : 'Missing · No explicit MX record.',
     spf.status === 'unknown' ? unavailable : spf.status === 'missing' ? 'Missing · No SPF record.' :
-      spf.multiple ? 'Review · Multiple SPF records.' : spf.qualifier === '-' ? 'Found · -all specifies hard fail.' :
+      spf.multiple ? 'Review · Multiple SPF records.' : spf.issue ? 'Review · ' + spf.issue : spf.qualifier === '-' ? 'Found · -all specifies hard fail.' :
       spf.qualifier === '~' ? 'Found · ~all specifies soft fail.' : 'Review · No -all or ~all mechanism.',
     dmarc.status === 'unknown' ? unavailable : dmarc.status === 'missing' ? 'Missing · No direct DMARC record. A parent policy may apply.' :
       dmarc.multiple ? 'Review · Multiple DMARC records.' : !dmarc.policy ? 'Review · No recognized DMARC policy.' :
-        (dmarc.strict ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict ? ' · enforced' : ' · full enforcement required'),
+        (dmarc.strict && !dmarc.issue ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict ? ' · enforced' : ' · full enforcement required') +
+          (dmarc.issue ? ' · ' + dmarc.issue : ''),
   ];
 
   ['MX', 'SPF', 'DMARC'].forEach((name, index) => {
