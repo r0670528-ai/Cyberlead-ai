@@ -42,13 +42,25 @@ const vendors = /(?:prospeo|apollo(?:io)?|zerobounce|neverbounce|hunter(?:io)?|s
 const negative = new Set(['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound',
   'donotmail','donotcontact','donotemail','dnc','spamtrap','abuse','disposable','unsubscribed','unsubscribe',
   'optout','optedout','suppressed','blocked','blacklisted','invalidemail','spamcomplaint',
-  'unsubscribedfromallemail','unsubscribedfromallemails','hasoptedoutofemail','hasoptedofemail',
+  'unsubscribedfromallemail','unsubscribedfromallemails','hasoptedoutofemail','hasoptedofemail','optedoutofemail',
   'rolebased','rolebasedemail','rolebasedaddress','rolemailbox','roleaccount']);
 const uncertain = new Set(['risky','unknown','unverified','unverifiable','notverified','inconclusive','uncertain','pending']);
 const positive = new Set(['valid','verified','deliverable','safe']);
 const yes = new Set(['yes','y','true','1','on','x']);
 const no = new Set(['no','n','false','0','off','none']);
 const catchAllToken = token => /^(?:catch|accept)all(?:domain)?$/.test(token);
+const consentVeto = /^(?:unsubscrib|optout|optedout|hasopted|donotmail|donotcontact|donotemail|dnc|suppressed)/;
+const subscriptionOK = new Set(['subscribed','optedin','optin','active','confirmed','yes','true','1']);
+const subscriptionOff = new Set(['notsubscribed','notoptedin','revoked','withdrawn','no','false','0']);
+
+// A provider may append a qualifier to "valid". Only match a complete label.
+function reportsCatchAll(value) {
+  if (!value) return false;
+  const text = String(value).normalize('NFKC').toLowerCase();
+  if (!text.includes('catch') && !text.includes('accept')) return false;
+  const labels = text.replace(/\b(?:no|not|non)[\s_.-]*(?:catch|accept)[\s_.-]*all\b|(?:catch|accept)[\s_.-]*all\s*[:=]\s*(?:false|no|0)\b/g,'');
+  return /(?:^|[^a-z0-9])(?:catch|accept)[\s_.-]*all(?:[\s_-]*domain)?(?=$|[^a-z0-9])/.test(labels);
+}
 
 // Numbered evidence belongs to a mailbox, never to the entire row.
 function mailboxSlot(key) {
@@ -57,7 +69,7 @@ function mailboxSlot(key) {
 }
 
 export function safetyColumns(headers) {
-  const result = { statuses: [], flags: [], catchAll: [], review: [], complaints: [],
+  const result = { statuses: [], flags: [], consentFlags: [], subscriptions: [], catchAll: [], review: [], complaints: [],
     leadStatuses: [], slots: [], addresses: [], generic: [] };
   headers.forEach((header, i) => {
     const full = normalize(header);
@@ -69,8 +81,11 @@ export function safetyColumns(headers) {
     if (key === 'leadstatus') result.leadStatuses.push(i);
     if (key === 'status' && full === key) result.generic.push(i);
     if (['spamtrap','abuse','spamcomplaint'].includes(flag)) result.complaints.push(i);
-    if (negative.has(key) || negative.has(flag) || /^(?:unsubscribed?|optedout|optout)(?:at|date)$/.test(flag)) result.flags.push(i);
-    else if (catchAllToken(flag) || flag === 'allaccepting') result.catchAll.push(i);
+    if (flag === 'subscriptionstatus') result.subscriptions.push(i);
+    else if (/^unsubscribed?reason$/.test(flag) || /^(?:unsubscribed?|optedout|optout)(?:at|date)$/.test(flag) ||
+      (negative.has(flag) && consentVeto.test(flag))) result.consentFlags.push(i);
+    else if (negative.has(key) || negative.has(flag)) result.flags.push(i);
+    else if (catchAllToken(flag.replace(/^domain(?:is)?/,'')) || flag === 'allaccepting') result.catchAll.push(i);
     else if (['reviewreason','cyberleadreview','cyberleadstatus','mailboxtype','quarantinereason','leadstatus'].includes(key)) result.review.push(i);
     else if (['emailtype','emailverificationstate','emailvalidatorstatus','emailverifierstatus','emailvalidationresult','emaildeliverabilityresult'].includes(key)) result.statuses.push(i);
     else if (/^(?:(?:work|business|primary|person|contact|personal)?email\d*)?(?:status|substatus|result|validity|verification|validation|deliverability|verificationstatus|validationstatus|verificationresult|validationresult|deliverabilitystatus)$/.test(key) ||
@@ -86,8 +101,9 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   const selected = columns?.slots?.[mapping?.email] ?? 1;
   const indices = columns?.statuses ?? [];
   const override = mapping?.verification;
-  const extra = mapped && !indices.includes(override);
-  let blocked = '', verified = false, catchAll = false, review = '';
+  const extra = mapped && !indices.includes(override) && !columns?.subscriptions?.includes(override) &&
+    !columns?.consentFlags?.includes(override) && !columns?.domainStatus?.has(override);
+  let blocked = '', verified = false, catchAll = false, review = '', optedOut = false;
   let otherVerified = false;
   let complaint = (columns?.complaints ?? []).some(i => {
     const token = normalize(cells[i]);
@@ -96,13 +112,17 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   for (let k=0; k<indices.length + (extra ? 1 : 0); k++) {
     const index = indices[k] ?? override;
     const value = k < indices.length ? cells[index] : mapped;
+    if (reportsCatchAll(value)) catchAll = true;
     for (const part of String(value ?? '').split(/[;,|/:()[\]]+/)) {
       const token = normalize(part);
       if (!token) continue;
       const veto = negative.has(token) ? token : normalize(unsafePart.exec(part)?.[1]);
       if (['spamtrap','abuse','spamcomplaint'].includes(veto)) complaint = true;
-      if (veto) blocked = veto;
-      else if (catchAllToken(token)) catchAll = true;
+      if (veto) {
+        blocked = veto;
+        if (consentVeto.test(veto)) optedOut = true;
+      }
+      else if (catchAllToken(token) && part === value) catchAll = true;
       else if (positive.has(token)) {
         const ambiguous = columns?.leadStatuses?.includes(index) || (columns?.generic?.includes(index) && indices.length > 1);
         const other = mapping && columns?.addresses?.some(i => i !== mapping?.email &&
@@ -114,42 +134,83 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
       else if (token === 'excluded') blocked = 'suppression';
     }
   }
+  // Consent is a separate signal. A subscription cannot verify a mailbox.
+  for (const i of columns?.consentFlags ?? []) {
+    const text = String(cells[i] ?? '').trim();
+    const token = normalize(text);
+    // Reason text can be in any language, even when its ASCII token is empty.
+    if (text && !/^[-–—]+$/.test(text) && !no.has(token) && token !== 'na' && token !== 'null') optedOut = true;
+  }
+  for (const i of columns?.subscriptions ?? []) {
+    const value = cells[i] ?? '';
+    const token = normalize(value);
+    if (!value.trim() || subscriptionOK.has(token)) continue;
+    if (negative.has(token) || subscriptionOff.has(token) || unsafePart.test(value)) optedOut = true;
+    else review = 'Unconfirmed email subscription status';
+  }
   for (const i of columns?.flags ?? []) {
     const token = normalize(cells[i]);
     if (token && !no.has(token)) blocked = 'suppression';
   }
   for (const i of columns?.catchAll ?? []) {
     const token = normalize(cells[i]);
-    if (yes.has(token) || catchAllToken(token)) catchAll = true;
+    if (yes.has(token) || catchAllToken(token) || reportsCatchAll(cells[i])) catchAll = true;
+  }
+  for (const i of columns?.domainStatus ?? []) {
+    if (reportsCatchAll(cells[i])) catchAll = true;
   }
   for (const i of columns?.review ?? []) {
     const text = String(cells[i] ?? '').trim();
     if (!text || /^(?:ready|safe|valid|normal|personal|false|no|0)$/i.test(text)) continue;
-    if (/catch[\s_-]*all|accept[\s_-]*all/i.test(text)) catchAll = true;
-    if (['spamtrap','abuse','spamcomplaint'].includes(normalize(text))) complaint = true;
-    if (negative.has(normalize(text)) || unsafePart.test(text) || /^excluded$/i.test(text)) blocked = 'suppression';
+    if (reportsCatchAll(text)) catchAll = true;
+    const token = normalize(text);
+    const veto = negative.has(token) ? token : normalize(unsafePart.exec(text)?.[1]);
+    if (consentVeto.test(veto)) optedOut = true;
+    if (['spamtrap','abuse','spamcomplaint'].includes(veto)) complaint = true;
+    if (veto || token === 'excluded') blocked = 'suppression';
     else if (columns?.leadStatuses?.includes(i)) continue;
     else review = 'Unresolved review or quarantine on reimport';
   }
+  if (optedOut && !blocked) blocked = 'unsubscribed';
   if (!verified && otherVerified && !review) review = 'Verification does not identify the selected email';
   if (strict && !verified && !review && !catchAll) review = 'Missing or unrecognized verification status';
-  return { blocked, verified, catchAll, review, complaint };
+  return { blocked, verified, catchAll, review, complaint, optedOut };
 }
 
-export function assessContact(raw, email, mx, now, signals = verificationSignals([], null, raw.verification)) {
+// Reject impossible calendar dates even when Date.parse rolls into the next month.
+function verificationAge(value, now) {
+  const text = value?.trim();
+  if (!text) return 'absent';
+  const stamp = Date.parse(text);
+  if (!Number.isFinite(stamp)) return 'invalid';
+  const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?=$|[T\s])/i.exec(text);
+  const us = !iso && /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?=$|\s)/.exec(text);
+  if (!iso && !us) return 'invalid';
+  const [,year,month,day] = iso || ['',us[3],us[1],us[2]];
+  if (+month < 1 || +month > 12 || +day < 1 || +day > new Date(Date.UTC(+year,+month,0)).getUTCDate()) return 'invalid';
+  return now - stamp > rules.staleDays * 86400000 ? 'stale' : 'current';
+}
+
+export function assessContact(raw, email, mx, now, signals = verificationSignals([], null, raw.verification), cells, mapping) {
   const role = roles.has(email.split('@')[0].split('+')[0].replace(/[._-]/g, ''));
-  const catchAll = signals.catchAll || yes.has(normalize(raw.catchAll)) || catchAllToken(normalize(raw.catchAll));
-  const verified = signals.verified && !signals.blocked && !signals.review && !catchAll;
+  const catchAll = signals.catchAll || yes.has(normalize(raw.catchAll)) || reportsCatchAll(raw.catchAll) || reportsCatchAll(raw.domainStatus);
+  const age = verificationAge(raw.verifiedAt, now);
+  let stale = age === 'stale', invalidDate = age === 'invalid';
+  for (const i of mapping?.safety?.verifiedAt ?? []) {
+    if (i === mapping.verifiedAt) continue;
+    const other = verificationAge(cells[i], now);
+    if (other === 'stale') stale = true;
+    if (other === 'invalid') invalidDate = true;
+  }
+  const verified = signals.verified && !signals.blocked && !signals.review && !catchAll && !invalidDate && !stale;
   const knownBad = Boolean(signals.blocked);
   const domainSignal = [raw.domainStatus, raw.verification].join(' ');
   const parked = /\b(?:parked|domain for sale|parking page)\b/i.test(domainSignal) && !/\bnot parked\b/i.test(domainSignal);
   const dead = /\b(?:nxdomain|dead|expired domain|domain expired|null mx|domain not found|nonexistent)\b/i.test(domainSignal) ||
     /^(?:expired|inactive|offline permanently|closed)$/i.test(raw.domainStatus);
-  const timestamp = Date.parse(raw.verifiedAt);
-  const stale = Number.isFinite(timestamp) && now - timestamp > rules.staleDays * 86400000;
   const catchScore = catchAll ? Math.min(100, 50 + 20 * Number(role) + 15 * Number(stale) +
     15 * Number(mx?.status !== 'found') + 10 * Number(!raw.linkedin)) : null;
-  return { role, catchAll, catchScore, quarantine: role || catchAll, verified, knownBad, parked, dead, stale };
+  return { role, catchAll, catchScore, quarantine: role || catchAll, verified, knownBad, parked, dead, stale, invalidDate };
 }
 
 export function flightScore(selected, total) {
@@ -160,7 +221,7 @@ export function flightScore(selected, total) {
 // Manual Review and domain-only Clay rows also need a last check against
 // opt-outs. A different export type must never undo a source veto.
 export function blockedForExport(row, stop) {
-  if (row.knownBad || row.signals?.blocked || row.code === 'suppression' || row.code === 'duplicate') return true;
+  if (row.consentBlocked || row.knownBad || row.signals?.blocked || row.code === 'suppression' || row.code === 'duplicate') return true;
   if (!stop) return false;
   return stop.emails.has(row.data.email) || stop.domains.has(row.emailDomain.replace(/^www\./, '')) ||
     stop.domains.has(row.websiteDomain) || Boolean(row.sourceDomains?.some(host => stop.domains.has(host)));
@@ -171,7 +232,7 @@ export function blockedForExport(row, stop) {
 export function preExportGuard(row, stop) {
   if (row.previousCatchAll && (!row.catchAllConfirmed || !row.verified)) return false;
   if (row.status !== 'Ready' || row.code || row.reasons?.length || row.quarantine ||
-      row.knownBad || row.hardFailure || row.dead || row.parked || row.stale || row.role ||
+      row.knownBad || row.hardFailure || row.dead || row.parked || row.stale || row.invalidDate || row.role ||
       row.catchAll || row.signals?.blocked || row.signals?.review || !row.emailDomain ||
       !row.raw || row.raw.email.toLowerCase() !== row.data.email ||
       (row.mx && row.mx.status !== 'found') || (row.requireMX && !row.mx)) return false;

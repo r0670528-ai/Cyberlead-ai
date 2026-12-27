@@ -5,6 +5,8 @@ import {resolve} from 'node:path';
 import {Resolver} from 'node:dns/promises';
 import vm from 'node:vm';
 import {isDeepStrictEqual as equal} from 'node:util';
+import assert from 'node:assert/strict';
+import { table, control } from './consentCases.js';
 globalThis.fetch=async()=>{throw Error('Network disabled')};
 let requests=0;
 Resolver.prototype.resolveMx=async name=>{
@@ -180,7 +182,7 @@ registerHooks({resolve(id,ctx,next){if(id==='@netlify/blobs')return {shortCircui
 Object.assign(process.env,{TELEGRAM_BOT_TOKEN:'dummy',TELEGRAM_WEBHOOK_SECRET:'fixture',ADMIN_CHAT_ID:'144',SLACK_SIGNING_SECRET:'fixture',SLACK_BOT_TOKEN:'dummy',CYBERLEAD_PRO_KEYS:'CL-PRO-TEST',CYBERLEAD_AGENCY_KEYS:''});
 const tg=await src('netlify/functions/telegram.js'),slack=await src('netlify/functions/slack.js'),bg=await src('netlify/functions/slack-files-background.js');
 const messages=[],uploads=[];
-const example=CSV.unparse([H,one(1),one(2,{3:'do_not_mail'}),one(3,{3:'invalid'})]);
+let example=CSV.unparse([H,one(1),one(2,{3:'do_not_mail'}),one(3,{3:'invalid'})]);
 globalThis.fetch=async(url,opts={})=>{
  const method=new URL(url).pathname.split('/').pop();
  if(method==='fixture.csv')return new Response(example);
@@ -215,6 +217,15 @@ check('slack files',uploads.length,2);
 check('slack opt-out absent',uploads.some(x=>x.includes('anna@co2.example')),false);
 await bg.handler(evt);
 check('redelivery',uploads.length,2);
+example=CSV.unparse(table);
+for(const name of ['Telegram','Slack']) {
+ uploads.length=0;
+ if (name==='Telegram') await tgCall(21,'',{file_name:'fixture.csv',file_id:'consent',file_size:example.length});
+ else await bg.handler(signed(evt.body.replace('EV1','EV2'),'application/json'));
+ assert.equal(uploads.length,2,name);
+ for(const csv of uploads) assert.deepEqual(CSV.parse(csv).data.slice(1).map(r=>r[0]),[control[0]],name);
+ console.log(name,'consent regression passed in both CSV uploads');
+}
 check('slack pro activation',(await slash('auth CL-PRO-TEST',30)).text.includes('Pro activated'),true);
 const paid=await slash('check Hi Anna',31);
 check('slack paid text',paid.text.includes('Spam risk')&&!paid.text.includes('Verified by'),true);

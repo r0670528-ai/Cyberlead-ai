@@ -35,8 +35,8 @@ const Audit = (() => {
     { key: 'title', label: 'Job Title', aliases: 'job title|title|position|role|person title|headline|current position|current job title|job position|position title' },
     { key: 'verification', label: 'Email Verification Status', aliases: 'verification|email verification status|email status|verification status|deliverability status|email verification|email deliverability|email result|email verification result|email validation|email validation status|email status 1|email type|email 1 status|status|email validity' },
     { key: 'id', label: 'Contact ID', aliases: 'cyberlead contact id|contact id|lead id|external record id|person id|apollo contact id' },
-    { key: 'catchAll', label: 'Catch-All', aliases: 'catch all|is catch all|accept all|is accept all|catchall|email catch all|email is catch all' },
-    { key: 'domainStatus', label: 'Domain Status', aliases: 'domain status|website status|domain health|domain state|domain type|website state' },
+    { key: 'catchAll', label: 'Catch-All', aliases: 'catch all|is catch all|accept all|is accept all|catchall|email catch all|email is catch all|email domain catch all|domain catch all' },
+    { key: 'domainStatus', label: 'Domain Status', aliases: 'domain status|email domain status|website status|domain health|domain state|domain type|website state' },
     { key: 'verifiedAt', label: 'Last Verified', aliases: 'last verified|email last verified|email last verified at|last verified at|verified at|email verified at|last verification date|email last verified date' },
     { key: 'mxHost', label: 'MX Host', aliases: 'mx host|mx exchange|mx records|mx record|mx server|mx' },
   ];
@@ -44,7 +44,8 @@ const Audit = (() => {
   const free = new Set('gmail.com googlemail.com yahoo.com yahoo.co.uk yahoo.fr yahoo.de yahoo.co.jp ymail.com rocketmail.com hotmail.com hotmail.co.uk hotmail.fr outlook.com live.com msn.com aol.com icloud.com me.com mac.com mail.ru inbox.ru list.ru bk.ru yandex.ru yandex.com ya.ru proton.me protonmail.com pm.me gmx.com gmx.de mail.com zoho.com'.split(' '));
   const disposable = new Set(policy.blockedDomains);
   const typo = /(?:^|\.)(?:gmial|gmai|gmal|yaho|outlok|hotmial)\.[a-z.]+$|\.con$/i;
-  const keyOf = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const keyOf = (value) => value.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const addressHeader = /^(?:work|business|primary|secondary|second|alternate|alternative|other)?email(?:address)?\d*(?:address|secondary)?$/;
   const guardedDomain = (host) => typo.test(host) || host.split('.').some((_, index, parts) => disposable.has(parts.slice(index).join('.')));
 
   function detect(headers) {
@@ -56,16 +57,26 @@ const Audit = (() => {
       /icebreaker|opener|personaliz|personalis/.test(name) && !/source|status|score|url/.test(name));
     if (mapping.opener < 0) mapping.opener = keys.findIndex(name => ['snippet1','custommessage'].includes(name));
     mapping.safety = safetyColumns(headers);
-    mapping.safety.websites = new Set();
-    const aliases = key => new Set(fields.find(field=>field.key===key).aliases.split('|').map(keyOf));
-    const websites = aliases('website'), emails = aliases('email');
-    keys.forEach((key,i) => {
-      if (websites.has(key)) mapping.safety.websites.add(i);
-      if (emails.has(key) || /^(?:work|business|primary|secondary|alternate|other)?email\d+$/.test(key))
-        mapping.safety.addresses.push(i);
-    });
+    // Keep source evidence separate from the column currently shown or exported.
+    for (const {key,aliases} of fields) {
+      if (!['website','email','id','linkedin','verifiedAt','domainStatus'].includes(key)) continue;
+      const names = new Set(aliases.split('|').map(keyOf));
+      const indices = new Set();
+      keys.forEach((name,i) => {
+        if (names.has(name) || names.has(name.replace(/\d+$/,'')) || (key === 'email' && addressHeader.test(name))) indices.add(i);
+      });
+      if (key === 'email') mapping.safety.addresses = [...indices];
+      else mapping.safety[key === 'website' ? 'websites' : key] = indices;
+    }
     if (mapping.verification < 0) mapping.verification = mapping.safety.statuses[0] ?? -1;
     return mapping;
+  }
+
+  function setMapping(mapping, key, index) {
+    mapping[key] = index;
+    if (index < 0) return;
+    if (key === 'website') mapping.safety.websites.add(index);
+    if (key === 'id' || key === 'linkedin') mapping.safety[key].add(index);
   }
 
   function domain(value) {
@@ -172,7 +183,7 @@ const Audit = (() => {
         sourceDomains,
         status: 'Ready', reasons: [], code: '', cleanedCompany: company !== raw.company, mx,
         signals, strictVerification, requireMX: Boolean(rules.mxApplied),
-        ...assessContact(raw, email, mx, now, signals) };
+        ...assessContact(raw, email, mx, now, signals, cells, mapping) };
       row.hardFailure = Boolean(email && (!emailDomain || ['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound'].includes(signals.blocked) || row.dead || ['null','nxdomain'].includes(mx?.status)));
       const exclude = (code, reason) => Object.assign(row, { status: 'Excluded', code, reasons: [reason] });
       if (stop.emails.has(email) || stop.domains.has(parsedWebsite) || stop.domains.has(emailDomain.replace(/^www\./, '')) ||
@@ -202,6 +213,7 @@ const Audit = (() => {
       if (row.role) row.reasons.push('Role-based mailbox');
       if (signals.review) row.reasons.push(signals.review);
       if (row.catchAll) row.reasons.push('Reported catch-all domain');
+      if (row.invalidDate) row.reasons.push('Invalid verification date');
       if (row.stale) row.reasons.push('Verification older than ' + policy.staleDays + ' days');
       if (Object.entries(data).some(([key, value]) => ['first','last','company','title','website'].includes(key) &&
           (/[{}]/.test(value) || (value && !validFallback(value))))) row.reasons.push('Invalid fallback or unresolved field');
@@ -232,7 +244,7 @@ const Audit = (() => {
     const catchDomains = new Set(), failedEmails = new Set(), deadDomains = new Set(), reviewEmails = new Set();
     // Connected components carry opt-outs through merged records in any order.
     // Never join on company name, domain, empty identifiers or generated IDs.
-    const identities = new Map(), veto = new Set();
+    const identities = new Map(), veto = new Set(), optedOut = new Set(), alternateVeto = new Set();
     const parent = new Int32Array(rows.length).fill(-1);
     function root(i) {
       while (parent[i] >= 0) {
@@ -255,15 +267,51 @@ const Audit = (() => {
       if (row.catchAll && row.emailDomain) catchDomains.add(row.emailDomain);
       if (row.emailDomain && (['null','nxdomain'].includes(row.mx?.status) ||
           ((row.dead || row.parked) && (!row.websiteDomain || row.websiteDomain === row.emailDomain)))) deadDomains.add(row.emailDomain);
-      if (row.signals.review && row.emailDomain) reviewEmails.add(row.data.email);
+      if ((row.signals.review || row.invalidDate || row.stale) && row.emailDomain) reviewEmails.add(row.data.email);
       if ((row.hardFailure || row.knownBad || row.code === 'suppression') && row.emailDomain) failedEmails.add(row.data.email);
       if (row.emailDomain) connect(row.data.email,row.index);
       if (row.raw.id && validFallback(row.raw.id)) connect('id:'+row.raw.id,row.index);
       if (row.profile) connect('profile:'+row.profile.toLowerCase(),row.index);
+      const cells = records[row.index];
+      for (const i of mapping.safety?.id ?? []) {
+        if (i === mapping.id) continue;
+        const id = cells[i]?.trim();
+        if (validFallback(id)) connect('id:'+id,row.index);
+      }
+      for (const i of mapping.safety?.linkedin ?? []) {
+        if (i === mapping.linkedin) continue;
+        const profile = personalProfile(cells[i]?.trim());
+        if (profile) connect('profile:'+profile.toLowerCase(),row.index);
+      }
     }
-    for (const row of rows) if (row.code === 'suppression' || row.knownBad) veto.add(root(row.index));
+    for (const row of rows) {
+      if (row.code === 'suppression' || row.knownBad) veto.add(root(row.index));
+      if (row.signals.optedOut) optedOut.add(root(row.index));
+    }
+    // Block the exact alternate mailbox, without merging two people who happen
+    // to share an assistant or propagating that match to unrelated addresses.
+    if (optedOut.size) {
+      for (const row of rows) {
+        if (row.index && row.index%4096===0) yield rows.length;
+        if (!optedOut.has(root(row.index))) continue;
+        for (const i of mapping.safety?.addresses ?? []) {
+          if (i === mapping.email) continue;
+          const alternate = records[row.index][i]?.trim().toLowerCase();
+          if (alternate && validEmail(alternate)) alternateVeto.add(alternate);
+        }
+      }
+    }
     for (const row of rows) {
       if (row.index && row.index%4096===0) yield rows.length;
+      const linkedOptOut = optedOut.size && optedOut.has(root(row.index));
+      if (linkedOptOut || alternateVeto.has(row.data.email)) {
+        row.consentBlocked = true;
+        row.status = 'Excluded';
+        row.code = 'suppression';
+        row.reasons = [row.signals.optedOut ? 'Source reports an opt-out' :
+          linkedOptOut ? 'Linked contact opted out' : 'Alternate email of an opted-out contact'];
+        continue;
+      }
       if (row.status === 'Excluded') continue;
       if (deadDomains.has(row.emailDomain) || failedEmails.has(row.data.email) ||
           veto.has(root(row.index))) {
@@ -272,11 +320,13 @@ const Audit = (() => {
         row.reasons = ['Conflicting blocked contact or dead domain'];
       } else if (!row.catchAll && catchDomains.has(row.emailDomain)) {
         row.status = 'Manual Review';
+        row.verified = false;
         row.catchAll = row.quarantine = true;
         row.catchScore = assessContact({...row.raw,catchAll:'yes'},row.data.email,row.mx,now).catchScore;
         row.reasons.push('Reported catch-all domain');
-      } else if (reviewEmails.has(row.data.email) && !row.signals.review) {
+      } else if (reviewEmails.has(row.data.email) && !row.signals.review && !row.invalidDate && !row.stale) {
         row.status = 'Manual Review';
+        row.verified = false;
         row.reasons.push('Conflicting verification requires review');
       }
     }
@@ -329,7 +379,7 @@ const Audit = (() => {
     return rows;
   }
 
-  return { fields, platformHeaders, baseKeys, detect, keyOf, domain, suppression, run, auditSteps, buildExport, checkedCSV, cleanFirst, cleanCompany, copyIssues, neutralOpener };
+  return { fields, platformHeaders, baseKeys, detect, setMapping, keyOf, domain, suppression, run, auditSteps, buildExport, checkedCSV, cleanFirst, cleanCompany, copyIssues, neutralOpener };
 })();
 
 export default Audit;
@@ -387,7 +437,7 @@ export function clayResearchInputs(rows, includeCompanies) {
   return contacts.concat(companies).filter(row => row.companyValid && row.websiteDomain)
     .map(row => ({ Clean_Company_Name: row.normalizedCompany, Domain: row.websiteDomain }));
 }
-export const { fields, detect, keyOf, domain, suppression, run, auditSteps, cleanFirst, cleanCompany, neutralOpener } = Audit;
+export const { fields, detect, setMapping, keyOf, domain, suppression, run, auditSteps, cleanFirst, cleanCompany, neutralOpener } = Audit;
 
 export function estimateClay(rows, perRow, creditPrice, auditCost) {
   const valid = (value) => Number.isFinite(value) && value >= 0;

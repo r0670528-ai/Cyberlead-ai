@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { CSV } from '../core/auditorEngine.js';
+import { table, control } from './consentCases.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const key = 'CL-PRO-' + randomBytes(24).toString('hex');
@@ -115,6 +116,25 @@ try {
   assert.equal(await el('#access-key').inputValue(),'');
   assert(!await p.evaluate(k=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(k)),key));
   console.log('Starter 500/501, review export, Pro request, activation and key privacy passed');
+  await load(CSV.unparse(table),'14');
+  const consentCounts='1 Ready · 4 Manual Review · 9 Excluded';
+  assert.equal(await text('#segment-count'),consentCounts);
+  if(!await el('#map-id').isVisible()) await click('#mapping-fold summary');
+  for (const key of ['id','linkedin','catchAll','domainStatus','verifiedAt','verification']) {
+    await el('#map-'+key).selectOption('-1');
+    assert.equal(await text('#segment-count'),consentCounts,'Ignored '+key);
+  }
+  await open('export');
+  for (const platform of ['instantly','smartlead','lemlist','reply','woodpecker','universal']) {
+    await el('#platform').selectOption(platform);
+    const csv=CSV.parse(await file(campaign));
+    assert.deepEqual(csv.errors,[]);
+    assert.deepEqual(csv.data.slice(1).map(r=>r[0]),[control[0]],platform);
+    const {leads}=JSON.parse(await file('#local-json'));
+    assert.deepEqual(leads.map(lead=>lead.email??lead.Email),[control[0]],platform);
+  }
+  console.log('All 10 consent cases held with ignored mappings. Six CSV and six JSON files contain only the control');
+  await load(fixture,'6');
   await open('export');
   for(const platform of ['instantly','smartlead','lemlist','reply','woodpecker','universal']){
     await el('#platform').selectOption(platform);
