@@ -1,0 +1,225 @@
+// Run with a local Playwright installation. No browser traffic may leave loopback.
+import { readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import assert from 'node:assert/strict';
+import { CSV } from '../core/auditorEngine.js';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const key = 'CL-PRO-' + randomBytes(24).toString('hex');
+process.env.CYBERLEAD_WEB_PRO_KEYS = key;
+process.env.CYBERLEAD_PREVIEW_PORT = '0';
+const { server } = await import('../preview-server.js');
+if (!server.listening) await once(server,'listening');
+const root = 'http://127.0.0.1:' + server.address().port;
+const hud = process.env.CYBERLEAD_HUD_PATH;
+const fixture = [
+  'Email,First Name,Company,Email Status,Unsubscribed from all email,HasOptedOfEmail,Email 2,Email 2 Status,ZeroBounce Status,Website',
+  'ok@control.example,Abby,Control,valid,FALSE,FALSE,,,,target.example',
+  'opt@bad.example,Abby,Opt,valid,TRUE,,,,,bad.example',
+  'crm@bad.example,Abby,CRM,valid,,TRUE,,,,bad.example',
+  'first@review.example,Abby,Review,,,,other@second.example,verified,,review.example',
+  'role@bad.example,Abby,Role,valid,,,,,do_not_mail - role_based,bad.example',
+  'trap@bad.example,Abby,Trap,valid,,,,,spamtrap,bad.example',
+].join('\r\n');
+const batch = n => ['Email,First Name,Company,Email Status',
+  ...Array.from({length:n},(_,i)=>'ok@co'+i+'.example,Ava,Team '+i+',valid')].join('\r\n');
+let browser;
+const errors=[], requests=[];
+try {
+  browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || (process.platform==='win32'?'msedge':undefined),headless:true});
+  const context=await browser.newContext({acceptDownloads:true});
+  context.setDefaultTimeout(10000);
+  context.on('page',page=>{
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('console',m=>{ if(m.type()==='error') errors.push(m.text()); });
+  });
+  await context.exposeBinding('reportViolation',(_,directive)=>errors.push('CSP '+directive));
+  await context.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>window.reportViolation(e.effectiveDirective)));
+  await context.route('**/*',async r=>{
+    const req=r.request();
+    const url=new URL(req.url());
+    if (url.protocol==='blob:' || url.protocol==='data:') return r.continue();
+    if (url.origin!==root) { errors.push('Unexpected request to '+url.origin);return r.abort(); }
+    if (req.method()!=='GET') requests.push([url.pathname,req.postData()]);
+    if(hud && url.pathname==='/.netlify/scripts/hud'){
+      return r.fulfill({contentType:'text/javascript',body:readFileSync(hud)});
+    }
+    if(hud && req.resourceType()==='document'){
+      const resp=await r.fetch();
+      const tag='<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-app-host="app.netlify.com" data-account-tier="free"></script>';
+      return r.fulfill({response:resp,body:(await resp.text()).replace('</body>',tag+'</body>')});
+    }
+    return r.continue();
+  });
+  const p=await context.newPage();
+  const el=id=>p.locator(id);
+  const click=id=>el(id).click();
+  const text=id=>el(id).textContent();
+  const waitText=(id,contains)=>p.waitForFunction(([selector,value])=>document.querySelector(selector)?.textContent.includes(value),[id,contains]);
+  const upload=(id,body)=>el(id).setInputFiles({name:'fixture.csv',mimeType:'text/csv',buffer:Buffer.from(body)});
+  const open=async tab=>{
+    await p.evaluate(tab=>location.hash=tab,tab);
+    await el('[data-panel="'+tab+'"]').waitFor({state:'visible'});
+  };
+  const load=async(csv,count)=>{
+    await open('audit');
+    await upload('#file',csv);
+    await waitText('#status',count+' imported rows');
+    await el('#results').waitFor({state:'visible'});
+  };
+  const file=async selector=>{
+    const [download]=await Promise.all([p.waitForEvent('download'),click(selector)]);
+    return readFileSync(await download.path(),'utf8');
+  };
+  for (const [width,height] of [[390,844],[1280,720],[1440,900]]) {
+    await p.setViewportSize({width,height});
+    for (const path of ['/','/auditor/']) {
+      await p.goto(root+path);
+      if (hud) await el('iframe').first().waitFor({state:'visible'});
+      if(path==='/') assert.equal(await el('meta[name=robots][content*=noindex]').count(),0);
+      else {
+        await p.waitForFunction(()=>document.title.startsWith('CSV Hygiene'));
+        await click('#sample');
+        await waitText('#segment-count','12 Ready');
+        assert.equal(await el('#local-json').isDisabled(),false);
+      }
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width+' '+path);
+    }
+  }
+  console.log('Both routes, three viewports, sample, no overflow. HUD fixture enabled:',Boolean(hud));
+  const order=await context.newPage();
+  await order.goto(root+await el('#plan-actions a').getAttribute('href'));
+  await order.locator('#order[open]').waitFor();
+  assert.match(await order.locator('#order-title').textContent(),/Pro/);
+  await order.close();
+  await load(batch(500),'500');
+  const campaign='[data-export="instantly"]';
+  for(const button of [campaign,'[data-export="clay"]','#launch-pack','#local-json','#claygent-toggle']){
+    assert(await el(button).isDisabled(),button+' locked on Starter');
+  }
+  await upload('#file',batch(501));
+  await waitText('#status','Starter allows 500');
+  assert(await el('#results').isHidden());
+  await load(fixture,'6');
+  const expected='1 Ready · 1 Manual Review · 4 Excluded';
+  assert.equal(await text('#segment-count'),expected);
+  await open('export');
+  const review=CSV.parse(await file('[data-export="review"]')).data;
+  assert.deepEqual(review.slice(1).map(r=>r[0]),['first@review.example']);
+  await open('audit');
+  await click('#activate-open');
+  await el('#access-key').fill(key);
+  await click('#activate-form button');
+  await waitText('#plan-tier','Pro');
+  assert.equal(await el('#access-key').inputValue(),'');
+  assert(!await p.evaluate(k=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(k)),key));
+  console.log('Starter 500/501, review export, Pro request, activation and key privacy passed');
+  await open('export');
+  for(const platform of ['instantly','smartlead','lemlist','reply','woodpecker','universal']){
+    await el('#platform').selectOption(platform);
+    const csv=CSV.parse(await file(campaign));
+    assert.deepEqual(csv.errors,[]);
+    assert.deepEqual(csv.data.slice(1).map(r=>r[0]),['ok@control.example'],platform);
+    const {leads}=JSON.parse(await file('#local-json'));
+    assert.deepEqual(leads.map(lead=>lead.email??lead.Email),['ok@control.example'],platform);
+  }
+  assert(!await el('#claygent-toggle').isDisabled());
+  await open('agency-tools');
+  if(!await el('#save-snapshot').isVisible()) await p.getByText('Verify after Clay / Import',{exact:true}).click();
+  await click('#save-snapshot');
+  await waitText('#snapshot-status','1 approved');
+  await upload('#compare-file',fixture.replace('Control,valid','Control,unsubscribed'));
+  await waitText('#diff-results','Verification status changed');
+  assert.match(await text('#diff-results'),/unsubscribed/);
+  console.log('Six CSV and six JSON campaign downloads, consent loss in baseline passed');
+  await open('settings');
+  const client='#suppression-text',agency='#agency-blocklist';
+  for(const domain of ['target.example','next.example']){
+    await upload('#suppression-file','Domain\n'+domain);
+    await p.waitForFunction(value=>document.querySelector('#suppression-text').value.includes(value),domain);
+  }
+  assert.equal(await el(client).inputValue(),'target.example\nnext.example');
+  await open('audit');
+  if(!await el('#map-website').isVisible()) await click('#mapping-fold summary');
+  await el('#map-website').selectOption('-1');
+  assert.match(await text('#segment-count'),/^0 Ready/);
+  await open('settings');
+  for(const accept of [false,true]){
+    const dialog=p.waitForEvent('dialog');
+    await upload('#replace-file','Domain\nreplaced.example');
+    const confirm=await dialog;
+    if(accept) await confirm.accept(); else await confirm.dismiss();
+    await p.waitForFunction(()=>document.querySelector('#clear-suppression').hidden);
+    assert.equal(await el(client).inputValue(),accept?'replaced.example':'target.example\nnext.example');
+  }
+  assert.equal(await text('#segment-count'),expected);
+  await upload('#suppression-file','Domain\nbad@@address');
+  await waitText('#suppression-status','No changes applied');
+  assert(await el(campaign).isDisabled());
+  await click('#clear-suppression');
+  assert.equal(await el(client).inputValue(),'replaced.example');
+  for(const value of ['one.example','two.example']){
+    await el(agency).fill(value);
+    await click('#agency-block-save');
+  }
+  assert.equal(await el(agency).inputValue(),'one.example\ntwo.example');
+  const tab=await context.newPage();
+  await tab.goto(root+'/auditor/#settings');
+  await tab.locator('#agency-blocklist').waitFor({state:'visible'});
+  const invalid='right.example\nbroken@@example';
+  await el(agency).fill(invalid);
+  await click('#agency-block-save');
+  await waitText('#agency-block-status','line');
+  await el(client).fill(invalid);
+  assert(await el(campaign).isDisabled());
+  await tab.waitForFunction(value=>['agency-blocklist','suppression-text'].every(id=>document.getElementById(id).value===value),invalid);
+  await p.reload();
+  await open('settings');
+  await p.waitForFunction(value=>document.querySelector('#suppression-text').value===value,invalid);
+  assert.equal(await el(agency).inputValue(),invalid);
+  assert.match(await text('#plan-tier'),/Starter/);
+  await click('#agency-block-cancel');
+  assert.equal(await el(agency).inputValue(),'one.example\ntwo.example');
+  await el(agency).fill('three.example');
+  p.once('dialog',d=>d.accept());
+  await click('#agency-block-replace');
+  assert.equal(await el(agency).inputValue(),'three.example');
+  await el(client).fill('replaced.example');
+  await el(client).fill('added.example');
+  await click('#merge-edit');
+  assert.equal(await el(client).inputValue(),'replaced.example\nadded.example');
+  await el(client).fill('last.example');
+  p.once('dialog',d=>d.dismiss());
+  await click('#replace-edit');
+  await click('#discard-edit');
+  assert.equal(await el(client).inputValue(),'replaced.example\nadded.example');
+  await el(client).fill('last.example');
+  p.once('dialog',d=>d.accept());
+  await click('#replace-edit');
+  assert.equal(await el(client).inputValue(),'last.example');
+  await upload('#agency-block-file','Domain\nfile.example');
+  await p.waitForFunction(()=>document.querySelector('#agency-blocklist').value==='file.example');
+  await click('#agency-block-save');
+  assert.equal(await el(agency).inputValue(),'three.example\nfile.example');
+  await tab.close();
+  console.log('Blocklists, confirmation, remapping, failed import, drafts across tabs and reload passed');
+  await open('audit');
+  await click('#activate-open');
+  await el('#access-key').fill(key);
+  await click('#activate-form button');
+  await waitText('#plan-tier','Pro');
+  await load(batch(50000),'50,000');
+  assert.match(await text('#segment-count'),/^50,000 Ready/);
+  await upload('#file',batch(50001));
+  await waitText('#status','at most 50,000');
+  assert(await el('#results').isHidden());
+  assert.deepEqual(requests.map(([url,body])=>[url,JSON.parse(body).key===key,Object.keys(JSON.parse(body))]),
+    Array(2).fill(['/api/web-access',true,['key']]));
+  assert.deepEqual(errors,[]);
+  console.log('Pro 50,000/50,001, only two key checks, no console errors or CSP violations');
+} finally {
+  if(errors.length) console.error(errors.slice(0,4));
+  await browser?.close();
+  server.close();
+}

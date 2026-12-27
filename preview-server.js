@@ -12,11 +12,11 @@ const headers = Object.fromEntries([...section.matchAll(/^\s*([\w-]+)\s*=\s*"([^
 const types = { json: 'application/json; charset=utf-8', html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const port = Number(process.env.CYBERLEAD_PREVIEW_PORT || 4185);
 
-createServer(async (request, response) => {
+export const server = createServer(async (request, response) => {
   const route = new URL(request.url, 'http://localhost').pathname;
-  if (route === '/api/clay-webhook' && request.method === 'POST') {
-    // This handler requires the same opt-in access key as the Netlify branch.
-    const { handler } = await import('./netlify/functions/clay-webhook.js');
+  if (['/api/clay-webhook','/api/web-access'].includes(route) && request.method === 'POST') {
+    const { handler } = route === '/api/web-access' ? await import('./netlify/functions/web-access.js')
+      : await import('./netlify/functions/clay-webhook.js');
     const chunks = [];
     let size = 0;
     for await (const chunk of request) {
@@ -41,5 +41,5 @@ createServer(async (request, response) => {
     }).end(request.method === 'HEAD' ? undefined : data);
   } catch { response.writeHead(404).end('Not found'); }
 }).listen(port, '127.0.0.1', () => {
-  console.log('CyberLead v3.2 preview: http://127.0.0.1:' + port);
+  console.log('CyberLead v3.2.1 preview: http://127.0.0.1:' + server.address().port);
 });

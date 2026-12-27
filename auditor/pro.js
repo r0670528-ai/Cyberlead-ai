@@ -313,20 +313,20 @@
     const platform = byId('platform').value;
     for (const button of document.querySelectorAll('[data-route]')) {
       const count = ready.filter(row=>Router.eligible(row,platform,button.dataset.route)).length;
-      button.disabled = held || exportsPaused() || !count;
+      button.disabled = !proTools() || held || exportsPaused() || !count;
       button.textContent = (button.dataset.route.startsWith('Google') ? 'Google' : 'Microsoft') + '-only CSV · ' + count;
     }
     const linkedin = ['heyreach','expandi'].includes(platform);
     byId('route-note').textContent = (linkedin ? 'Only Ready leads with a personal LinkedIn URL' +
       (platform==='heyreach' ? ' and both names' : '') + ' qualify. ' : '') +
       'Provider buttons select their own segment. Verify MX for unchecked leads. Quarantine is for review only.';
-    byId('local-json').disabled = held || exportsPaused() || !campaignRows().length;
+    byId('local-json').disabled = !proTools() || held || exportsPaused() || !campaignRows().length;
   }
   for(const button of document.querySelectorAll('[data-route]')) {
     button.onclick = () => downloadSegment('instantly',button.dataset.route);
   }
   byId('local-json').onclick = () => {
-    if (exportsPaused() || campaignHeld()) return;
+    if (!proTools() || exportsPaused() || campaignHeld()) return;
     let headers, data;
     try {
       ({headers,data} = guardedCampaign(byId('platform').value, byId('provider-filter').value));

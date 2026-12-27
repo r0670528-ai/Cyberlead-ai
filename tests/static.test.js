@@ -19,7 +19,7 @@ test('Only public files ship, with local Three.js and no source maps', () => {
     assert(files.has('/assets/vendor/three-0.179.1/' + name));
 });
 
-test('Static CSP allows local modules and the exact print stylesheet without unsafe inline code', () => {
+test('Static CSP allows local modules and the exact print stylesheet with only the public HUD script hash and dynamic CSS blocks', () => {
   const report = read('auditor/v25.js');
   const style = report.match(/<style>(.*?)<\/style>/)[1];
   const hash = 'sha256-' + createHash('sha256').update(style).digest('base64');
@@ -33,7 +33,10 @@ test('Static CSP allows local modules and the exact print stylesheet without uns
     for (const policy of [header,meta]) {
       assert.match(policy,/script-src 'self';/);
       assert.match(policy,/font-src 'self';/);
-      assert.doesNotMatch(policy,/unsafe-inline|unsafe-eval|blob:|\*/);
+      const css = "style-src-elem 'self' 'unsafe-inline'; style-src-attr 'none';";
+      assert(policy.includes(css));
+      assert(policy.includes("script-src-elem 'self' 'sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='; script-src-attr 'none';"));
+      assert.doesNotMatch(policy.replace(css,''),/unsafe-inline|unsafe-eval|blob:|\*/);
     }
     if (file === 'index.html') assert.match(meta,/connect-src 'self';/);
     else {

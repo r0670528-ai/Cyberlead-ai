@@ -7,6 +7,7 @@ const HELP = [
   'Отправьте CSV-файл в личном чате. Укажите Instantly или Smartlead в подписи, либо получите оба формата.',
   'Файл обрабатывается на сервере бота. Для проверки MX используются только домены. Для локальной обработки откройте веб-аудитор.',
   '/check текст письма или опенер',
+  '/order описание задачи — отправить заявку инженеру из личного чата',
   '/dns example.com [селектор DKIM]',
   '/auth ключ лицензии',
   'Free · 100 строк на файл и 3 проверки текста в сутки (UTC).',
@@ -15,7 +16,7 @@ const HELP = [
 const AUDITOR_URL = 'https://cyberlead.netlify.app';
 const WELCOME = '👋 <b>Добро пожаловать в CyberLead AI!</b>\n\nЯ помогу проверить техническую готовность вашего домена к холодным B2B-рассылкам (MX, SPF, DMARC) и собрать базу целевых ЛПР в США/Европе.\n\nВыберите действие ниже или просто отправьте мне любой домен (например: <code>stripe.com</code>):';
 const DOMAIN_PROMPT = '🔍 Введите и отправьте домен, например <code>example.com</code>.';
-const SERVICES = '📦 <b>Услуги CyberLead AI под ключ:</b>\n\n1️⃣ <b>База 500 проверенных ЛПР (США/ЕС)</b> — от 9 900 ₽ ($99)\nПарсинг через Apollo + Prospeo, верификация email, обогащение и AI-опенеры в Clay.\n\n2️⃣ <b>Настройка мультидоменной инфраструктуры + Instantly</b> — от 14 900 ₽ ($249)\nДомены, MX, SPF, DKIM, DMARC, прогрев и запуск кампании.\n\n✍️ Напишите ваш <b>@username</b> и краткую задачу в следующем сообщении — я передам заявку инженеру.';
+const SERVICES = '📦 <b>Услуги CyberLead AI под ключ:</b>\n\n1️⃣ <b>База 500 проверенных ЛПР (США/ЕС)</b> — от 9 900 ₽ ($99)\nПарсинг через Apollo + Prospeo, верификация email, обогащение и AI-опенеры в Clay.\n\n2️⃣ <b>Настройка мультидоменной инфраструктуры + Instantly</b> — от 14 900 ₽ ($249)\nДомены, MX, SPF, DKIM, DMARC, прогрев и запуск кампании.\n\n✍️ В личном чате отправьте <code>/order описание задачи</code>. Инженер получит текст заявки, ваш username и ID чата. Не включайте ключи или данные клиентов.';
 const ACCEPTED = '✅ <b>Заявка принята!</b> Свяжемся с вами в ближайшее время.';
 
 const MENU = { inline_keyboard: [
@@ -62,7 +63,7 @@ function sendMessage(chatId, text, replyMarkup) {
 }
 
 function matchesSecret(expected, supplied) {
-  if (!expected) return true;
+  if (!expected) return false;
   if (typeof supplied !== 'string' || supplied.length > 256) return false;
   const a = Buffer.from(expected);
   const b = Buffer.from(supplied);
@@ -128,15 +129,13 @@ async function handleMessage(message, adminChatId, event, updateId) {
   const privateChat = message.chat.type==='private' && message.from?.id===chatId;
   const cmd = command(text);
   const isStart = /^\/start(?:@Cyberlead_audit_bot)?(?:\s|$)/i.test(text);
-  const needsPrivate = message.document || (cmd.name && !['dns','help','csv'].includes(cmd.name));
+  const order = text.match(/^\/order(?:@Cyberlead_audit_bot)?(?:\s+([\s\S]+))?$/i);
+  const needsPrivate = message.document || order || (cmd.name && !['dns','help','csv'].includes(cmd.name));
   if (needsPrivate && !privateChat) return sendMessage(chatId,'Проверяйте файлы, текст и ключи только в личном чате с ботом.');
-  if (needsPrivate && !process.env.TELEGRAM_WEBHOOK_SECRET?.trim()) {
-    return sendMessage(chatId,'Для обработки файлов, текстов и ключей требуется настроить секрет вебхука.');
-  }
   const user = account(event,'tg',message.from?.id ?? chatId,updateId ?? message.message_id);
   let tier = 'Free';
   try {
-    if (privateChat && process.env.TELEGRAM_WEBHOOK_SECRET?.trim()) tier = await user.tier();
+    if (privateChat) tier = await user.tier();
     if (message.document) {
       if (!await user.claimFile(updateId ?? message.message_id)) return;
       return await sendAudit(chatId,message,tier);
@@ -149,13 +148,12 @@ async function handleMessage(message, adminChatId, event, updateId) {
       if (cmd.name==='auth') tier = await user.tier();
       return sendMessage(chatId,watermark('<pre>'+htmlEscape(result)+'</pre>',tier),cmd.name==='dns'?REPORT_MENU:undefined);
     }
-    if (text.startsWith('/') || /\bCL-(PRO|AGENCY)-/i.test(text)) return sendMessage(chatId,HELP);
-    if (text.startsWith('@') || /\s/.test(text) || text.length>20) {
-      if (!privateChat) return;
-      if (adminChatId) await forwardLead(adminChatId,chatId,message.from,text);
+    if (order) {
+      if (!order[1] || /\bCL-(PRO|AGENCY)-/i.test(text)) return sendMessage(chatId,SERVICES);
+      await forwardLead(adminChatId,chatId,message.from,order[1].trim());
       return sendMessage(chatId,ACCEPTED);
     }
-    return sendMessage(chatId,DOMAIN_PROMPT);
+    if (privateChat) return sendMessage(chatId,'Текст не пересылался. Используйте /check для проверки текста или /order для заявки. Для проверки DNS отправьте домен.');
   } catch (error) {
     const msg = error instanceof InputError ? error.message : 'Не удалось завершить проверку. Повторите попытку позже.';
     return sendMessage(chatId,watermark(htmlEscape(msg),tier));
@@ -173,12 +171,12 @@ function json(statusCode, ok) {
 export const handler = async (event, context) => {
   if (event.httpMethod !== 'POST') return json(200, true);
   const { TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, TELEGRAM_WEBHOOK_SECRET } = process.env;
+  if (!TELEGRAM_BOT_TOKEN?.trim() || !TELEGRAM_WEBHOOK_SECRET?.trim() || !ADMIN_CHAT_ID?.trim()) return json(503, false);
   const suppliedSecret = Object.entries(event.headers ?? {})
     .find(([name]) => name.toLowerCase() === 'x-telegram-bot-api-secret-token')?.[1];
   if (!matchesSecret(TELEGRAM_WEBHOOK_SECRET?.trim(), suppliedSecret)) {
     return json(403, false);
   }
-  if (!TELEGRAM_BOT_TOKEN?.trim()) return json(503, false);
   let update;
   try {
     const body = event.isBase64Encoded ? Buffer.from(event.body, 'base64') : event.body;

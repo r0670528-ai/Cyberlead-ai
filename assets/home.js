@@ -109,6 +109,7 @@ for (const button of document.querySelectorAll('[data-order]')) {
     order.showModal();
   });
 }
+if (new URLSearchParams(location.search).get('plan') === 'pro') document.querySelector('[data-order=pro]').click();
 byId('close-order').addEventListener('click', () => order.close());
 form.addEventListener('submit', (event) => {
   event.preventDefault();

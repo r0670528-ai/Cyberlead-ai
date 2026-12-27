@@ -1,12 +1,15 @@
 {
   "name": "cyberlead-ai",
+  "version": "3.2.1",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node publish-static.js",
+    "test:diagnostics": "node tests/diagnostics.mjs",
+    "test:browser": "node tests/browser.mjs",
     "test:release": "node publish-static.js && node --test tests/release.test.js",
     "preview": "node preview-server.js",
-    "test": "node --test tests/layer3.test.js tests/motion.test.js tests/stability.test.js tests/hardening.test.js tests/static.test.js"
+    "test": "node --test tests/layer3.test.js tests/motion.test.js tests/stability.test.js tests/hardening.test.js tests/static.test.js tests/safety321.test.js"
   },
   "dependencies": {
     "@netlify/blobs": "10.7.13"

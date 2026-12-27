@@ -97,7 +97,7 @@
 
   globalThis.refreshShell = () => {
     const loaded = Boolean(state.input);
-    byId('suppression-warning').hidden = !(state.stopError || AgencySettings.loadError);
+    byId('suppression-warning').hidden = !(state.stopError || state.pendingDraft || state.agencyPending || AgencySettings.loadError);
     document.body.classList.toggle('has-csv', loaded);
     for (const area of document.querySelectorAll('[data-empty]')) area.hidden = loaded;
     for (const area of document.querySelectorAll('[data-imported]')) area.hidden = !loaded;

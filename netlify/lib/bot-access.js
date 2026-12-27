@@ -55,7 +55,7 @@ export function account(event, network, identity, requestId) {
       const match = keys.find(k=>timingSafeEqual(digest,Buffer.from(k.digest,'hex')));
       if (!match) return 'Invalid license key.';
       await store().set(path,match.digest);
-      return match.tier+' activated. Unlimited rows and text checks, no watermark.';
+      return match.tier+' activated. Unlimited text checks, no watermark. CSV limits: 100,000 rows, 15 MiB and 10 seconds per file.';
     },
     allowText() {
       return reserve(store(),'checks/'+user,new Date().toISOString().slice(0,10),3,request);

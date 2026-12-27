@@ -2,11 +2,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Resolver } from 'node:dns/promises';
-import { readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { files } from '../static-files.js';
 import { auditCSV, auditUpload, fileLimit, InputError } from '../netlify/lib/bot-engine.js';
+
+test('Netlify CI omits only a pre-existing dist/netlify.toml and preserves the root config', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'cyberlead-publish-'));
+  t.after(() => rmSync(dir, {recursive:true,force:true}));
+  const dist = join(dir,'dist');
+  mkdirSync(dist);
+  copyFileSync('publish-static.js',join(dir,'publish-static.js'));
+  writeFileSync(join(dir,'package.json'),'{"type":"module"}');
+  writeFileSync(join(dir,'static-files.js'),"export const files = new Map([['/', 'index.html']]);");
+  writeFileSync(join(dir,'index.html'),'fixture');
+  writeFileSync(join(dir,'netlify.toml'),'root config');
+  const config = join(dist,'netlify.toml');
+  writeFileSync(config,'injected copy');
+  const build = netlify => spawnSync(process.execPath,['publish-static.js'],{
+    cwd:dir, encoding:'utf8', env:{...process.env,CI:'true',NETLIFY:String(netlify)}
+  });
+  assert.match(build(false).stderr,/Unexpected publish entry: netlify\.toml/);
+  assert(existsSync(config));
+  const result = build(true);
+  assert.equal(result.status,0,result.stderr);
+  assert.deepEqual(readdirSync(dist),['index.html']);
+  assert.equal(readFileSync(join(dir,'netlify.toml'),'utf8'),'root config');
+  writeFileSync(join(dist,'private.txt'),'fixture');
+  assert.match(build(true).stderr,/Unexpected publish entry: private\.txt/);
+  assert(existsSync(join(dist,'private.txt')));
+});
 
 test('The publish tree is an exact copy of the public allowlist and contains no map references', () => {
   const expected = new Set(files.values());

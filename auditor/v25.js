@@ -130,42 +130,102 @@ function refreshAgency() {
 
 }
 
-function saveAgencyBlocklist() {
+const agencyDraftKey = 'cyberlead:agency-blocklist:v25:draft';
+let agencyJob = 0;
+function agencyPending(pending) {
+  state.agencyPending = pending;
+  byId('agency-block-cancel').hidden = !pending;
+  updateExportButtons();
+  renderWorkspaceState();
+}
+function stageAgencyDraft() {
+  agencyJob++;
+  agencyPending(true);
   try {
-    const { emails, domains } = Audit.suppression(tokensFromText(agencyField.value));
-    const entries = [...emails, ...domains];
+    saveLocal(agencyDraftKey,agencyField.value);
+    status('agency-block-status','Draft saved. Merge or replace the global blocklist to resume exports.');
+  } catch { status('agency-block-status','Unsaved draft. Free storage before applying.',true); }
+}
+agencyField.addEventListener('input',stageAgencyDraft);
+try {
+  const draft = localStorage.getItem(agencyDraftKey);
+  if (draft !== null) {
+    agencyField.value = draft;
+    agencyPending(true);
+    status('agency-block-status','Check the unfinished draft before exporting.',true);
+  }
+} catch { AgencySettings.loadError = true; }
+byId('agency-block-cancel').onclick = () => {
+  agencyJob++;
+  try { localStorage.removeItem(agencyDraftKey); }
+  catch { return status('agency-block-status','Unable to remove the draft.',true); }
+  agencyField.value = AgencySettings.blocklist.join('\n');
+  agencyPending(false);
+  status('agency-block-status','Previous list retained.');
+};
+function saveAgencyBlocklist(replace) {
+  try {
+    if (AgencySettings.loadError && !replace) throw Error('Cannot merge an unreadable saved list. Restore a backup before replacing it.');
+    const incoming = Audit.blocklistEntries(agencyField.value);
+    const entries = Audit.mergeBlocklist(AgencySettings.blocklist,incoming,replace);
+    if (replace) {
+      const next = new Set(entries);
+      const removed = AgencySettings.blocklist.filter(value => !next.has(value)).length;
+      if (!confirm('Replace the agency list for every workspace? ' + removed + ' entries will be removed.')) return;
+    }
+    agencyJob++;
     AgencySettings.save(entries);
+    localStorage.removeItem(agencyDraftKey);
     agencyField.value = entries.join('\n');
+    agencyPending(false);
     rerun();
     if (!state.input) renderWorkspaceState();
     status('agency-block-status', format(entries.length) + ' entries saved across workspaces in this browser.');
   } catch (error) { status('agency-block-status', storageError(error), true); }
 }
-byId('agency-block-save').addEventListener('click', saveAgencyBlocklist);
+byId('agency-block-save').addEventListener('click', () => saveAgencyBlocklist(false));
+byId('agency-block-replace').addEventListener('click', () => saveAgencyBlocklist(true));
 byId('agency-block-file').addEventListener('change', async (event) => {
   const [file] = event.target.files;
   event.target.value = '';
   if (!file) return;
+  const job = ++agencyJob;
+  const priorDraft = state.agencyPending ? agencyField.value : '';
+  agencyPending(true);
   try {
     if (file.size > 1000000) throw new Error('Choose a CSV or TXT file under 1 MB.');
     const text = await file.text();
+    if (job !== agencyJob) return;
     const values = Audit.readSuppression(text, file.name);
     const { emails, domains } = Audit.suppression(values);
     if (!emails.size && !domains.size) throw new Error('No email addresses or domains found.');
-    agencyField.value = [agencyField.value.trim(), ...emails, ...domains].filter(Boolean).join('\n');
-    status('agency-block-status', 'Imported into the editor. Select Save global blocklist to apply.');
-  } catch (error) { status('agency-block-status', error.message, true); }
+    // Keep saved entries separate so Replace can remove them after confirmation.
+    agencyField.value = [priorDraft.trim(), ...emails, ...domains].filter(Boolean).join('\n');
+    stageAgencyDraft();
+  } catch (error) { if (job === agencyJob) status('agency-block-status', error.message, true); }
 });
 window.addEventListener('storage', (event) => {
-  if (event.key === PRIVATE_FILTER_KEY + (profileId || 'default') || event.key === null) {
+  if (event.key === agencyDraftKey) {
+    if (event.newValue !== null) {
+      agencyField.value = event.newValue;
+      status('agency-block-status','Global draft changed in another tab. Review before exporting.',true);
+    } else agencyField.value = AgencySettings.blocklist.join('\n');
+    agencyPending(event.newValue !== null);
+    return;
+  }
+  if (event.key === PRIVATE_FILTER_KEY + (profileId || 'default') || event.key === draftKey() || event.key === null) {
     try {
-      const entries = JSON.parse(event.newValue ?? 'null');
+      const entries = JSON.parse(localStorage.getItem(PRIVATE_FILTER_KEY + (profileId || 'default')) ?? (event.key ? '[]' : 'null'));
       if (!Array.isArray(entries) || entries.some(value => typeof value !== 'string')) throw new Error();
       stopJob++;
-      state.pastedStop = entries;
+      state.pastedStop = Audit.blocklistEntries(entries.join('\n'));
       state.importedStop = [];
       state.loadingStop = state.stopError = false;
       byId('suppression-text').value = entries.join('\n');
+      draftMode(false);
+      const draft = localStorage.getItem(draftKey());
+      if (draft !== null) showDraft(draft,'Unfinished edit in another tab.');
+      else status('list-save-status','');
       byId('clear-suppression').hidden = true;
       status('suppression-status', 'Client suppression updated from another tab.');
     } catch {
@@ -180,7 +240,7 @@ window.addEventListener('storage', (event) => {
   try {
     const entries = JSON.parse(event.newValue ?? '[]');
     if (!Array.isArray(entries) || entries.some((value) => typeof value !== 'string')) throw new Error();
-    AgencySettings.blocklist = entries;
+    AgencySettings.blocklist = Audit.blocklistEntries(entries.join('\n'));
     AgencySettings.loadError = false;
     if (state.input) rerun();
     else renderWorkspaceState();

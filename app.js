@@ -2,7 +2,11 @@
 
 const byId = (id) => document.getElementById(id);
 const csvEngine = globalThis.Papa || OfflineCSV;
-const MAX_ROWS = 50000;
+const STARTER_ROWS = 500, MAX_ROWS = 50000;
+let proAccess = false;
+const rowLimit = () => proAccess ? MAX_ROWS : STARTER_ROWS;
+const proTools = () => proAccess || Boolean(state.input?.sample);
+const permittedExport = kind => proTools() || kind === 'review' || kind === 'quarantine';
 const EXPORT_NAMES = { quarantine: 'Catch-All Quarantine', clay: 'Clay', review: 'Manual Review' };
 const PLATFORM_NAMES = Router.platforms;
 const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company', 'strict-verification'];
@@ -142,13 +146,14 @@ function status(id, message, error = false) {
   element.classList.toggle('error', error);
 }
 
-function leadTable(parsed) {
+function leadTable(parsed, limit = MAX_ROWS) {
   const issue = parsed.errors.find((error) => error.code !== 'UndetectableDelimiter');
   if (issue) throw new Error(issue.message);
   const header = parsed.data[0];
-  const records = parsed.data.slice(1, MAX_ROWS + 2);
+  const records = parsed.data.slice(1, limit + 2);
   if (!header || !records.length) throw new Error('The CSV needs a header and at least one data row.');
-  if (records.length > MAX_ROWS) throw new Error('Use a CSV with at most 50,000 data rows.');
+  if (records.length > limit) throw new Error(limit === MAX_ROWS ? 'Use a CSV with at most 50,000 data rows.' :
+    'Starter allows 500 rows per file. Request Pro access for up to 50,000 rows. No rows were imported.');
   if (records.some((row) => row.length !== header.length)) throw new Error('A row has a different number of columns than the header. Check the input CSV for broken quoting or delimiters.');
   const headers = header.map((value, index) => value.trim() || 'Unnamed column ' + (index + 1));
   return { headers, records };
@@ -177,6 +182,7 @@ function clearLeadImport() {
 }
 
 function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
+  const limit = rowLimit();
   clearLeadImport();
   const job = importJob;
   companion.begin();
@@ -190,7 +196,7 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
   const complete = async (parsed) => {
     if (job !== importJob) return;
     try {
-      const { headers, records } = leadTable(parsed);
+      const { headers, records } = leadTable(parsed, limit);
       const auto = Audit.detect(headers);
       const schema = Audit.detectSchema(headers);
       const nextInput = { headers, records, schema, auto, mapping: { ...auto }, edited: new Set(), label, sample,
@@ -242,7 +248,7 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
       fail(error);
     }
   };
-  const options = { skipEmptyLines: 'greedy', preview: MAX_ROWS + 2, complete, error: fail };
+  const options = { skipEmptyLines: 'greedy', preview: limit + 2, complete, error: fail };
   try {
     csvEngine.parse(input, { ...options, worker: typeof input !== 'string' && csvEngine.WORKERS_SUPPORTED });
   } catch {
@@ -271,6 +277,7 @@ function buildMapping() {
     };
     select.addEventListener('change', () => {
       mapping[key] = Number(select.value);
+      if (key === 'website' && mapping.website >= 0) mapping.safety.websites.add(mapping.website);
       if (key === 'email') state.input.confirmedCatchAll.clear();
       edited.add(key);
       refreshBadge();
@@ -383,6 +390,7 @@ function currentSuppression() {
 }
 
 function guardedCampaign(platform, provider = '') {
+  if (!proTools()) throw Error('Activate Pro to export a campaign.');
   if (!state.input || exportsPaused() || campaignHeld()) throw Error('Campaign export is on hold.');
   checkCatchHistory();
   const stop = currentSuppression();
@@ -473,22 +481,24 @@ function renderPreview() {
 }
 
 function updateExportButtons() {
+  byId('export-plan').hidden = proTools();
+  byId('claygent-toggle').disabled = !proTools();
   const companies = byId('company-only').checked && state.rows.some((row) => row.status === 'Manual Review' && row.websiteDomain && row.companyValid);
   for (const button of exports) {
     const kind = button.dataset.export;
     const available = kind === 'review' ? state.counts?.['Manual Review']
       : kind === 'quarantine' ? state.rows.some(row => row.status === 'Manual Review' && row.quarantine)
       : kind === 'instantly' ? campaignRows().length : state.counts?.Ready || companies;
-    button.disabled = exportsPaused() || (kind === 'instantly' && campaignHeld()) || !available;
+    button.disabled = !permittedExport(kind) || exportsPaused() || (kind === 'instantly' && campaignHeld()) || !available;
   }
   renderClaygent();
 }
 
-function tokensFromText(text) {
-  return text.split(/[\r\n,;]+/).map((token) => token.trim().replace(/^"|"$/g, ''));
-}
-
-async function importSuppression(file) {
+async function importSuppression(file, replace = false) {
+  if (state.pendingDraft) {
+    status('suppression-status','Correct the highlighted entries before importing a list.',true);
+    return;
+  }
   const job = ++stopJob;
   state.loadingStop = true;
   state.stopError = false;
@@ -497,20 +507,29 @@ async function importSuppression(file) {
   renderWorkspaceState();
   status('suppression-status', 'Reading ' + file.name + '…');
   try {
+    if (file.size > 15 * 1024 * 1024) throw Error('Use a blocklist under 15 MiB.');
     const text = await file.text();
     if (job !== stopJob) return;
-    state.importedStop = Audit.readSuppression(text, file.name);
-    const parsedList = Audit.suppression(state.importedStop);
-    const count = parsedList.emails.size + parsedList.domains.size;
-    status('suppression-status', file.name + ' · ' + format(count) + (count === 1 ? ' unique entry' : ' unique entries'));
+    const incoming = Audit.readSuppression(text, file.name);
+    const old = [...(state.pastedStop ?? []), ...(state.importedStop ?? [])];
+    if (replace) {
+      const next = new Set(incoming);
+      const removed = old.filter(value => !next.has(value)).length;
+      if (!confirm('Replace this client’s blocklist? ' + removed + ' existing entries will be removed.')) return;
+    }
+    state.importedStop = Audit.mergeBlocklist(old,incoming,replace);
+    state.pastedStop = [];
+    byId('suppression-text').value = state.importedStop.join('\n');
+    status('suppression-status', (replace ? 'Replaced with ' : 'Merged ') + file.name + ' · ' + format(state.importedStop.length) + ' unique entries');
   } catch (error) {
     if (job === stopJob) {
       state.stopError = true;
-      status('suppression-status', 'Could not read the suppression file. Replace or remove it to re-enable exports. ' + error.message, true);
+      status('suppression-status', 'No changes applied. Retry the upload or dismiss the error to resume exports. ' + error.message, true);
     }
   } finally {
     if (job === stopJob) {
       state.loadingStop = false;
+      byId('clear-suppression').hidden = !state.stopError;
       if (!state.stopError) persistSuppression();
       if (state.input) rerun();
       else renderWorkspaceState();
@@ -544,13 +563,14 @@ function downloadBlob(blob, filename) {
 }
 
 async function downloadSegment(kind, route = '') {
+  if (!permittedExport(kind)) return;
   if (!state.input || exportsPaused() || (kind === 'instantly' && campaignHeld())) return;
   try {
     const platform = byId('platform').value;
     const provider = kind === 'instantly' ? route || byId('provider-filter').value : '';
     if (kind !== 'instantly') checkCatchHistory();
     const exportData = kind === 'instantly' ? guardedCampaign(platform, provider)
-      : Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider);
+      : Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider, currentSuppression());
     const result = Audit.checkedCSV(csvEngine, exportData);
     const tracked = Router.catchAllExportRows(state.rows, kind);
     if (tracked.length && !await registerCatchExport(tracked)) return;
@@ -626,6 +646,12 @@ const claySchema = {
 function renderClaygent() {
   const output = byId('claygent-output');
   const count = byId('claygent-count');
+  if (!proTools()) {
+    output.value = '';
+    byId('copy-claygent').disabled = true;
+    count.textContent = 'Claygent requires Pro access.';
+    return;
+  }
   const { mapping } = state.input ?? { mapping: {} };
   const mapped = ['company', 'website'].every((key) =>
     mapping[key] >= 0 && !['email', 'first', 'last', 'linkedin'].some((contact) => mapping[contact] === mapping[key]))
@@ -653,10 +679,46 @@ function renderClaygent() {
 }
 
 byId('claygent-toggle').addEventListener('click', (event) => {
+  if (!proTools()) return;
   const panel = byId('claygent');
   panel.hidden = !panel.hidden;
   event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
 });
+
+byId('activate-open').onclick = () => {
+  const form = byId('activate-form');
+  form.hidden = !form.hidden;
+  byId('activate-open').setAttribute('aria-expanded',String(!form.hidden));
+  if (form.hidden) form.reset();
+  else byId('access-key').focus();
+};
+byId('activate-form').onsubmit = async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submit = form.querySelector('button');
+  if (submit.disabled || proAccess) return;
+  const key = byId('access-key').value.trim();
+  form.reset();
+  submit.disabled = true;
+  status('access-status','Checking access…');
+  try {
+    const response = await fetch('/api/web-access',{
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({key}),
+      redirect:'error', credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(8000),
+    });
+    if (response.status === 403) return status('access-status','Invalid web key. Check your Pro access email.',true);
+    if (!response.ok || (await response.json()).pro !== true) throw Error();
+  } catch {
+    return status('access-status','Pro verification unavailable. Starter remains active. Retry or request access.',true);
+  } finally { submit.disabled = false; }
+  proAccess = true;
+  form.hidden = byId('plan-actions').hidden = true;
+  byId('plan-tier').textContent = 'Pro · 50,000 rows per CSV';
+  byId('plan-summary').textContent = 'All export formats and Claygent unlocked until this page reloads.';
+  status('access-status','Pro access verified.');
+  updateExportButtons();
+  renderWorkspaceState();
+};
 byId('copy-claygent').addEventListener('click', () => copyText(byId('claygent-output').value, 'claygent-status', 'claygent-output'));
 byId('copy-summary').addEventListener('click', () => {
   const metrics = [...byId('metrics').children].map((metric) => [...metric.children].map((item) => item.textContent).join(': '));
@@ -691,21 +753,28 @@ filters.addEventListener('change', () => { state.page = 0; renderPreview(); });
 byId('previous').addEventListener('click', () => { state.page--; renderPreview(); });
 byId('next').addEventListener('click', () => { state.page++; renderPreview(); });
 byId('suppression-text').addEventListener('input', (event) => {
-  state.pastedStop = tokensFromText(event.target.value);
-  persistSuppression();
+  stopJob++;
+  state.loadingStop = false;
+  editSuppression(event.target.value);
   rerun();
+  if (!state.input) renderWorkspaceState();
 });
+byId('merge-suppression').addEventListener('click', () => suppressionInput.click());
 suppressionInput.addEventListener('change', () => {
   const [file] = suppressionInput.files;
   if (file) importSuppression(file);
   suppressionInput.value = '';
 });
+byId('replace-suppression').addEventListener('click', () => byId('replace-file').click());
+byId('replace-file').addEventListener('change', event => {
+  const [file] = event.target.files;
+  if (file) importSuppression(file,true);
+  event.target.value = '';
+});
 byId('clear-suppression').addEventListener('click', () => {
   stopJob++;
   state.loadingStop = false;
   state.stopError = false;
-  state.importedStop = [];
-  persistSuppression();
   byId('clear-suppression').hidden = true;
   status('suppression-status', '');
   if (state.input) rerun();

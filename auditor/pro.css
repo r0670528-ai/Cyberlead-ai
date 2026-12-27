@@ -108,3 +108,10 @@
   .proof-card { padding: 10px; font-size: 11px }
   .sim-controls .button { width: 100% }
 }
+.plan-access { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:12px 14px; margin-bottom:12px; border:1px solid #30363d; border-radius:8px; background:#161b22; font-size:13px }
+.plan-access > div:first-child { flex:1 1 300px }
+.plan-access .fine { margin:4px 0 0 }
+.plan-access form, .plan-access [role=status] { flex-basis:100%; min-width:0 }
+.plan-access input { min-width:0; flex:1 1 180px }
+.plan-access .inline-actions { margin:0; flex-wrap:wrap }
+#suppression-text[aria-invalid=true] { border-color:#f87171 }
