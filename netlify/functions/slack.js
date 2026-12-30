@@ -45,7 +45,7 @@ export function fileMessage(payload) {
       message.channel_type!=='im' || !/^D[A-Z0-9]+$/.test(message.channel) ||
       !/^[UW][A-Z0-9]+$/.test(message.user) || !/^T[A-Z0-9]+$/.test(payload.team_id) ||
       (message.subtype && message.subtype!=='file_share') || !Array.isArray(message.files)) return null;
-  return message.files.some(file=>/^F[A-Z0-9]+$/.test(file.id)) ? message : null;
+  return message.files.some(file=>/^F[A-Z0-9]+$/.test(file?.id)) ? message : null;
 }
 
 export function verifiedRequest(event) {
@@ -83,7 +83,10 @@ export const handler = async (event, context) => {
   const {headers,body} = request;
   const type = headers['content-type']?.split(';')[0].trim().toLowerCase();
   if (type==='application/json') {
-    try { return await enqueue(JSON.parse(body),body,headers); }
+    let payload;
+    try { payload = JSON.parse(body); } catch { return json(400,{ok:false}); }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return json(400,{ok:false});
+    try { return await enqueue(payload,body,headers); }
     catch { return json(503,{ok:false}); }
   }
   if (type!=='application/x-www-form-urlencoded') return ephemeral('Unsupported Slack payload.',415);

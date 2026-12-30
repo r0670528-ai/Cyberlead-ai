@@ -37,12 +37,12 @@ test('3.2.3 · CRM opt-out headers exclude true values and accept negative or em
 test('3.2.3 · Withdrawn opt-in fields exclude and CRM stages veto without holding ordinary values',()=>{
   for (const name of ['Subscribed','Email Opt In','Opted In','Marketing Consent','Email Consent','GDPR Consent']) {
     for (const value of ['FALSE','no','нет','withdrawn']) assert(expect({[name]:value},'Excluded').consentBlocked);
-    for (const value of ['TRUE','yes','да','']) expect({[name]:value},'Ready');
+    for (const value of ['TRUE','yes','да','']) expect({[name]:value},name==='Subscribed'?'Manual Review':'Ready');
     expect({[name]:'pending'},'Manual Review');
   }
   for (const name of ['Contact Status','Email Marketing Status','Marketing Status','Stage','Contact Stage']) {
     for (const value of ['Unsubscribed','Do Not Contact','Opted out']) assert(expect({[name]:value},'Excluded').consentBlocked);
-    for (const value of ['New','Active','Customer','Not unsubscribed','']) expect({[name]:value},'Ready');
+    for (const value of ['New','Active','Customer','Not unsubscribed','']) expect({[name]:value},name.endsWith('Status') && value!=='Active'?'Manual Review':'Ready');
     // A CRM stage is never evidence that the mailbox was verified.
     expect({'Email Status':'',[name]:'verified'},'Manual Review');
   }

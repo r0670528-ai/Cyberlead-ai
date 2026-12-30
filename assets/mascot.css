@@ -89,6 +89,18 @@
   border-radius: 12px;
   background: radial-gradient(circle,#f59e0b 5%,#352620 25%,#382a21 45%,#201b17);
 }
+/* Keep the whole toolbar above the hosting HUD, including while scrolling.
+   Clip the corners without creating a scroll container for sticky positioning. */
+@media (max-width: 760px) {
+  .model { overflow: clip }
+  .controls {
+    position: sticky;
+    bottom: var(--ember-bottom);
+    background: var(--panel);
+    z-index: 3;
+  }
+  .control { min-height: 40px; touch-action: manipulation }
+}
 @container (max-width: 500px) {
   .data-card { padding: 5px 6px; width: 101px; font-size: 9px }
   .card-dns { left: 6px; top: 6px }

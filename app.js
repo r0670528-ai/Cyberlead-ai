@@ -2,11 +2,18 @@
 
 const byId = (id) => document.getElementById(id);
 const csvEngine = globalThis.Papa || OfflineCSV;
-const STARTER_ROWS = 500, MAX_ROWS = 50000;
+const {starter:STARTER_ROWS, pro:MAX_ROWS} = Router.webLimits;
 let proAccess = false;
 const rowLimit = () => proAccess ? MAX_ROWS : STARTER_ROWS;
-const proTools = () => proAccess || Boolean(state.input?.sample);
-const permittedExport = kind => proTools() || kind === 'review' || kind === 'quarantine';
+const demos = new WeakSet();
+const tier = () => proAccess ? 'pro' : demos.has(state.input) ? 'demo' : 'starter';
+const proTools = () => tier() !== 'starter';
+const permittedExport = (kind, output = 0) => Router.webExportAllowed(tier(), kind,
+  state.input?.records.length, state.rows.length, output);
+function enforceLimit(kind, data) {
+  if (!permittedExport(kind, data.data.length)) throw Error('Export stopped. Check your plan and reload the original CSV.');
+  return data;
+}
 const EXPORT_NAMES = { quarantine: 'Catch-All Quarantine', clay: 'Clay', review: 'Manual Review' };
 const PLATFORM_NAMES = Router.platforms;
 const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company', 'strict-verification'];
@@ -233,6 +240,7 @@ function parseLeadCSV(input, label, { sample = false, suppression = [] } = {}) {
       const latest = catchHistory();
       if (latest.size !== nextInput.exportedCatchAllHashes.size ||
           [...latest].some(hash => !nextInput.exportedCatchAllHashes.has(hash))) return complete(parsed);
+      if (sample && typeof input === 'string') demos.add(nextInput);
       state.input = nextInput;
       if (!sample) startAuditFingerprint(state.input);
       filters.value = 'All';
@@ -389,7 +397,7 @@ function currentSuppression() {
 }
 
 function guardedCampaign(platform, provider = '') {
-  if (!proTools()) throw Error('Activate Pro to export a campaign.');
+  if (!permittedExport('instantly')) throw Error('Campaign export requires Pro and a complete audit within the row limit.');
   if (!state.input || exportsPaused() || campaignHeld()) throw Error('Campaign export is on hold.');
   checkCatchHistory();
   const stop = currentSuppression();
@@ -402,7 +410,7 @@ function guardedCampaign(platform, provider = '') {
     renderAudit(checked);
     throw Error('Pre-export check changed the eligible contacts. Review the updated list.');
   }
-  return Audit.buildExport(checked, 'instantly', false, platform, provider, stop);
+  return enforceLimit('instantly', Audit.buildExport(checked, 'instantly', false, platform, provider, stop));
 }
 
 function statusLabel(label) {
@@ -544,7 +552,7 @@ function loadSample(scroll) {
   const headers = [...SAMPLE_HEADERS, 'Email Status', 'MX Host', 'Job Title', 'Domain Status', 'Opener', 'Source URL'];
   const sample = SAMPLE.map((row, i) => [...row, [5,6].includes(i) ? 'Catch-all' : 'Verified',
     ['aspmx.l.google.com','example.mail.protection.outlook.com','mx.example.org'][i % 3],
-    ['VP Sales','Director of Growth','Founder'][i % 3], i === 10 ? 'Parked' : '',
+    ['VP Sales','Director of Growth','Founder'][i % 3], i === 10 ? 'Parked' : 'valid',
     i === 22 ? 'I hope this email finds you well.' : '', '']);
   const csv = csvEngine.unparse([headers, ...sample], { quotes: true, newline: '\r\n' });
   parseLeadCSV(csv, 'Sample Prospeo CSV · 25 fictional leads', { sample: true });
@@ -567,11 +575,26 @@ async function downloadSegment(kind, route = '') {
   try {
     const platform = byId('platform').value;
     const provider = kind === 'instantly' ? route || byId('provider-filter').value : '';
-    if (kind !== 'instantly') checkCatchHistory();
-    const exportData = kind === 'instantly' ? guardedCampaign(platform, provider)
-      : Audit.buildExport(state.rows, kind, byId('company-only').checked, platform, provider, currentSuppression());
+    let exportData, tracked = [];
+    if (kind === 'instantly') {
+      exportData = guardedCampaign(platform, provider);
+    } else {
+      checkCatchHistory();
+      const stop = currentSuppression();
+      const checked = Audit.run(state.input.records, state.input.mapping, auditRules(state.input), stop);
+      if (checked.some((row,i) => row.status !== state.rows[i].status || row.data.email !== state.rows[i].data.email)) {
+        renderAudit(checked);
+        throw Error('Audit changed. Review the updated list before exporting.');
+      }
+      exportData = enforceLimit(kind, Audit.buildExport(checked, kind, byId('company-only').checked, platform, provider, stop));
+      tracked = Router.catchAllExportRows(checked, kind);
+    }
+    if ((kind === 'review' || kind === 'quarantine') && !demos.has(state.input) &&
+        !confirm('Download ' + format(exportData.data.length) + ' held rows for review only? Keep these addresses out of campaign tools.')) {
+      status('integrity','Review download cancelled.');
+      return;
+    }
     const result = Audit.checkedCSV(csvEngine, exportData);
-    const tracked = Router.catchAllExportRows(state.rows, kind);
     if (tracked.length && !await registerCatchExport(tracked)) return;
     const name = kind === 'instantly' ? PLATFORM_NAMES[platform] : EXPORT_NAMES[kind];
     const filename = name.toLowerCase().replaceAll(' ', '-') + (provider ? '-' + Audit.keyOf(provider) : '');
@@ -698,6 +721,9 @@ byId('activate-form').onsubmit = async event => {
   if (submit.disabled || proAccess) return;
   const key = byId('access-key').value.trim();
   form.reset();
+  if (!/^CL-(?:PRO|AGENCY)-[a-zA-Z0-9_-]{24,128}$/.test(key)) {
+    return status('access-status','Use CL-PRO- or CL-AGENCY- followed by 24–128 letters, digits, underscores or hyphens.', true);
+  }
   submit.disabled = true;
   status('access-status','Checking access…');
   try {
@@ -706,7 +732,14 @@ byId('activate-form').onsubmit = async event => {
       redirect:'error', credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(8000),
     });
     if (response.status === 403) return status('access-status','Invalid web key. Check your Pro access email.',true);
-    if (!response.ok || (await response.json()).pro !== true) throw Error();
+    const decision = await response.json();
+    if (response.status === 503 && decision.error === 'pro_configuration_invalid') {
+      return status('access-status','Server key format is invalid. The site owner must check CYBERLEAD_WEB_PRO_KEYS (24–128 characters after the prefix). Starter remains active.',true);
+    }
+    if (response.status === 503 && decision.error === 'pro_not_configured') {
+      return status('access-status','Pro has not been configured by the site owner. Starter remains active.',true);
+    }
+    if (response.status !== 200 || decision.pro !== true) throw Error();
   } catch {
     return status('access-status','Pro verification unavailable. Starter remains active. Retry or request access.',true);
   } finally { submit.disabled = false; }

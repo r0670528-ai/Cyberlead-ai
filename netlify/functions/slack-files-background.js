@@ -30,9 +30,13 @@ export const handler = async event => {
   if (event.httpMethod!=='POST') return {statusCode:405};
   const request = verifiedRequest(event);
   if (!request) return {statusCode:401};
-  const payload = JSON.parse(request.body);
+  let payload;
+  try { payload = JSON.parse(request.body); }
+  catch { return {statusCode:400}; }
+  if (!payload || typeof payload !== 'object') return {statusCode:400};
   const message = fileMessage(payload);
   if (!message) return {statusCode:200};
+  if (!process.env.SLACK_BOT_TOKEN?.trim()) return {statusCode:503};
   const {channel,user:sender} = message;
   const reply = text=>slack('chat.postMessage',{channel,text,unfurl_links:false,unfurl_media:false});
   const user = account(event,'slack',payload.team_id+':'+sender,payload.event_id);

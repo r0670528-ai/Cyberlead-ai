@@ -16,7 +16,7 @@ const root = 'http://127.0.0.1:' + server.address().port;
 const hud = process.env.CYBERLEAD_HUD_PATH;
 const fixture = [
   'Email,First Name,Company,Email Status,Unsubscribed from all email,HasOptedOfEmail,Email 2,Email 2 Status,ZeroBounce Status,Website',
-  'ok@control.example,Abby,Control,valid,FALSE,FALSE,,,,target.example',
+  'ok@control.example,Abby,Control,valid,FALSE,FALSE,,,valid,target.example',
   'opt@bad.example,Abby,Opt,valid,TRUE,,,,,bad.example',
   'crm@bad.example,Abby,CRM,valid,,TRUE,,,,bad.example',
   'first@review.example,Abby,Review,,,,other@second.example,verified,,review.example',
@@ -78,7 +78,21 @@ try {
     for (const path of ['/','/auditor/']) {
       await p.goto(root+path);
       if (hud) await el('iframe').first().waitFor({state:'visible'});
-      if(path==='/') assert.equal(await el('meta[name=robots][content*=noindex]').count(),0);
+      if(path==='/') {
+        assert.equal(await el('meta[name=robots][content*=noindex]').count(),0);
+        if (width === 390) {
+          await p.waitForFunction(()=>!document.querySelector('[data-turn]').disabled);
+          for (const offset of [0,64,140]) {
+            await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),offset);
+            await p.waitForTimeout(200); // allow the collision-aware pause toggle to settle
+            const covered = await p.evaluate(()=>[...document.querySelectorAll('.controls button,[data-motion]')].filter(el=>{
+              const {left,top,width,height}=el.getBoundingClientRect();
+              return [0.12,0.5,0.88].some(x=>!el.contains(document.elementFromPoint(left+width*x,top+height/2)));
+            }).map(el=>el.textContent));
+            assert.deepEqual(covered,[], 'Ember controls covered at scroll '+offset+': '+covered.join(', '));
+          }
+        }
+      }
       else {
         await p.waitForFunction(()=>document.title.startsWith('CSV Hygiene'));
         await click('#sample');
@@ -94,6 +108,40 @@ try {
   await order.locator('#order[open]').waitFor();
   assert.match(await order.locator('#order-title').textContent(),/Pro/);
   await order.close();
+  const lookedUp = [];
+  const resolver='https://cloudflare-dns.com/dns-query*';
+  await p.route(resolver,route=>{
+    const params=new URL(route.request().url()).searchParams;
+    lookedUp.push([params.get('name'),params.get('type')]);
+    return route.fulfill({json:{Status:0,Answer:[{type:15,data:'10 aspmx.l.google.com.'}]}});
+  });
+  const verifyMX=async()=>{
+    await open('diagnostics');
+    assert.equal(await el('#verify-mx').isEnabled(),true);
+    await click('#verify-mx');
+    await waitText('#mx-status','domains checked');
+  };
+  await load(batch(1).replace(',valid',',unknown'),'1');
+  await verifyMX();
+  await waitText('#segment-count','1 Manual Review');
+  assert.equal(await text('#readiness-value'),'0%');
+  await load(batch(1),'1');
+  await open('signal');
+  await el('#shield-copy').fill('Can we discuss your sales process this week?');
+  await waitText('#readiness-value','75%');
+  await verifyMX();
+  await waitText('#readiness-value','100%');
+  await open('signal');
+  await el('#dry-template').fill('Buy now!');
+  await waitText('#readiness-value','85%');
+  await el('#dry-template').fill('');
+  await waitText('#readiness-value','100%');
+  await el('#shield-copy').fill('Free discount, buy now!');
+  await waitText('#readiness-value','85%');
+  await el('#shield-copy').fill('');
+  await p.unroute(resolver);
+  assert.deepEqual(lookedUp,[['co0.example','MX'],['co0.example','MX']]);
+  console.log('Manual Review live MX eligibility and changing Launch Readiness passed');
   await load(batch(500),'500');
   const campaign='[data-export="instantly"]';
   for(const button of [campaign,'[data-export="clay"]','#launch-pack','#local-json','#claygent-toggle']){
@@ -106,10 +154,18 @@ try {
   const expected='1 Ready · 1 Manual Review · 4 Excluded';
   assert.equal(await text('#segment-count'),expected);
   await open('export');
+  p.once('dialog',d=>d.dismiss());
+  await click('[data-export="review"]');
+  await waitText('#integrity','Review download cancelled');
+  p.once('dialog',d=>d.accept());
   const review=CSV.parse(await file('[data-export="review"]')).data;
   assert.deepEqual(review.slice(1).map(r=>r[0]),['first@review.example']);
   await open('audit');
   await click('#activate-open');
+  await el('#access-key').fill('CL-PRO-short');
+  await click('#activate-form button');
+  await waitText('#access-status','24–128');
+  assert.equal(await el(campaign).isDisabled(),true);
   await el('#access-key').fill(key);
   await click('#activate-form button');
   await waitText('#plan-tier','Pro');

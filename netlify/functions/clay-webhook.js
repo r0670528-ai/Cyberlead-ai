@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { detect, run, campaignSuppression } from '../../core/auditorEngine.js';
 
 const result = (statusCode, ok = false) => ({
   statusCode,
@@ -10,8 +11,8 @@ const hash = (value) => createHash('sha256').update(value).digest();
 export async function handler(event) {
   if (event.httpMethod !== 'POST') return result(405);
   const access = process.env.CLAY_PREVIEW_ACCESS_KEY;
-  if (!access || access.length < 24) return result(503);
-  const provided = event.headers?.['x-preview-access'];
+  if (!access || !/^\S{24,500}$/.test(access)) return result(503);
+  const provided = Object.entries(event.headers ?? {}).find(([name]) => name.toLowerCase() === 'x-preview-access')?.[1];
   if (typeof provided !== 'string' || provided.length > 500 || !timingSafeEqual(hash(provided), hash(access))) return result(403);
   if (event.isBase64Encoded || typeof event.body !== 'string' || Buffer.byteLength(event.body) > 64000) return result(413);
 
@@ -26,6 +27,14 @@ export async function handler(event) {
       !lead || Array.isArray(lead) || typeof lead !== 'object' || typeof lead.Email !== 'string' ||
       Object.values(lead).some((value) => typeof value !== 'string') ||
       typeof token !== 'string' || token.length > 500 || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) return result(400);
+  // This is a separate, authenticated enrichment endpoint. A bare address is
+  // supported, but supplied consent, verification and quarantine signals apply.
+  const columns = Object.keys(lead);
+  const mapping = detect(columns);
+  mapping.email = columns.indexOf('Email');
+  const [row] = run([Object.values(lead)], mapping, {}, campaignSuppression());
+  if (!row.emailDomain || row.status === 'Excluded' || row.quarantine || row.signals.review ||
+      (row.mx && row.mx.status !== 'found')) return result(422);
   const headers = { 'Content-Type': 'application/json', 'x-clay-webhook-idempotency-key': key };
   if (token) headers['x-clay-webhook-auth'] = token;
   try {

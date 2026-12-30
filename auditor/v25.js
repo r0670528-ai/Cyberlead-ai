@@ -40,6 +40,12 @@ function showCopyReport() {
   }
 }
 
+function currentReadiness() {
+  const extra = ['dry-template','snippet-subject'].map(id=>byId(id).value.trim()).filter(Boolean);
+  const flagged = extra.some(text=>SpamShield.analyzeCopy(text.replace(/{{\s*[\w. -]+\s*}}/g,'sample')).score > 0);
+  return Shield.readiness(state.rows, flagged ? null : copyReport, exportsPaused() || campaignHeld());
+}
+
 function updateDiagnostics() {
   const [activeDays, pauseDays, lastDaily, target, maxBounce] = warmInputs.map(({ valueAsNumber }) => valueAsNumber);
   const warmup = warmInputs.every((input) => input.validity.valid) && SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce: observedBounce() ?? 0 });
@@ -49,6 +55,18 @@ function updateDiagnostics() {
   const dns = audit?.host === Audit.domain(byId('dns-domain').value.trim()) ? audit : null;
   const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : campaignRows().length, dns, copy: copyReport, warmup, target, seeds });
   result.checks.push({ label: 'Observed bounce rate below 2%', pass: observedBounce() !== null && !campaignHeld() });
+  const metric = currentReadiness();
+  result.checks.push(
+    { label: 'Live MX confirmed for every Ready row', pass: metric.ready > 0 && metric.checked === metric.ready },
+    { label: 'No copy or opener risk triggers', pass: metric.cleanCopy }
+  );
+  byId('readiness-value').textContent = metric.score + '%';
+  byId('readiness').style.setProperty('--ready', metric.score + '%');
+  byId('readiness').title = format(metric.ready) + ' Ready / ' + format(state.rows.length) +
+    ' imported · ' + format(metric.checked) + ' live MX checks passed · ' +
+    (metric.cleanCopy ? 'clean copy' : 'copy missing or flagged') +
+    '. Weights per Ready row: 60% hygiene, 25% live MX, 15% clean copy. Export holds reset the score.';
+  byId('agency-score').textContent = (state.rows.length ? metric.score : '—') + ' / 100';
   result.approved = result.checks.every(check => check.pass);
   pilotApproved = result.approved;
   byId('approval-help').hidden = pilotApproved;
@@ -86,6 +104,9 @@ function changedCopy() {
   updateDiagnostics();
 }
 copyInput.addEventListener('input', changedCopy);
+for (const id of ['dry-template','snippet-subject']) {
+  byId(id).addEventListener('input',()=>{ resetSeeds(); updateDiagnostics(); });
+}
 byId('shield-sample').addEventListener('click', () => {
   copyInput.value = 'Hi Riley,\n\nQuick question: would you be open to a quick chat? We can offer a free audit and guarantee a 100% improvement.\n\nThanks,\nAlex';
   changedCopy();
@@ -119,11 +140,6 @@ function refreshAgency() {
   const { emails, domains } = Audit.suppression(AgencySettings.blocklist);
   byId('agency-block-count').textContent = format(emails.size + domains.size);
   const count = state.rows.length;
-  const score = count ? Shield.flightScore(state.counts?.Ready ?? 0, count) : null;
-  byId('agency-score').textContent = (score ?? '—') + ' / 100';
-  byId('readiness-value').textContent = (score ?? 0) + '%';
-  byId('readiness').style.setProperty('--ready', (score ?? 0) + '%');
-  byId('readiness').title = format(state.counts?.Ready ?? 0) + ' Ready / ' + format(count) + ' audited rows';
   byId('report-download').disabled = byId('report-print').disabled = !count || exportsPaused();
   const ready = campaignRows().length;
   byId('export-count').textContent = format(ready) + ' Ready for ' + PLATFORM_NAMES[byId('platform').value];
@@ -274,7 +290,7 @@ byId('agency-logo').addEventListener('change', (event) => {
 function clientReport() {
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const name = escape(byId('agency-brand').value.trim() || 'Outbound Audit');
-  const score = Shield.flightScore(state.counts.Ready ?? 0, state.rows.length);
+  const {score} = currentReadiness();
   const summary = ['Ready', 'Manual Review', 'Excluded'].map((label) =>
     '<tr><th scope="row">' + label + '</th><td>' + format(state.counts[label] ?? 0) + '</td></tr>').join('');
   const groups = new Map();
@@ -289,7 +305,7 @@ function clientReport() {
     ' · Pre-Flight Report</title><style>body{font:16px/1.5 system-ui;color:#241d17;max-width:760px;margin:40px auto;padding:0 20px}h1{line-height:1.1}h2{margin-top:2rem}header{border-bottom:2px solid #ba670b;padding-bottom:16px}img{max-width:170px;max-height:68px;object-fit:contain}strong{font-size:2rem}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e9ded1;text-align:left;padding:8px}th{font-weight:500}tr{break-inside:avoid}@media print{body{margin:0;padding:0}}</style><header>' +
     (agencyLogo ? '<img src="' + escape(agencyLogo) + '" alt="Agency logo">' : '') + '<p>' + name +
     '</p><h1>Pre-Flight Report</h1><p>' + escape(new Date().toLocaleDateString('en-US')) + '</p></header><main><h2>Audit readiness</h2><p><strong>' +
-    score + '%</strong> · Ready rows divided by all uploaded rows. Readiness measures pre-flight checks.</p><table>' + summary + '</table><h2>Review and exclusion reasons</h2>' +
+    score + '%</strong> · Each Ready row contributes 60 points for hygiene, 25 for live MX and 15 for clean copy. Total divided by all rows. Export holds reset the score.</p><table>' + summary + '</table><h2>Review and exclusion reasons</h2>' +
     (reasons ? '<table>' + reasons + '</table>' : '<p>No review or exclusion reasons were recorded.</p>') +
     '<h2>Clay model</h2><p>' + escape(byId('estimate').textContent) + '</p><p>' + escape(byId('roi-result').textContent) + '</p></main></html>';
 }

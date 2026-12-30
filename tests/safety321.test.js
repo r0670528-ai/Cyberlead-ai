@@ -16,7 +16,7 @@ const lead = (i,status='valid') => ['user'+i+'@co'+i+'.example','Lea','Team '+i,
 const headers = [...fields,'Unsubscribed from all email','HasOptedOfEmail','Email 2','Email 2 Status',
   'ZeroBounce Status','LinkedIn URL','Last Name'];
 const input = [
-  ['valid','false','0','','',''],
+  ['valid','false','0','','','valid'],
   ['valid','TRUE','','','',''],
   ['valid','','TRUE','','',''],
   ['','','','other@verified.example','valid',''],

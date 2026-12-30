@@ -93,7 +93,7 @@ test('3.2.4 · Tags and reply outcomes veto without holding ordinary labels',()=
     }
     for (const value of ['Spam complaint','Bounced']) expect({[name]:value},'Excluded');
     for (const value of ['','VIP; SaaS','Interested','Not interested','No reply','Replied','Customer','Not unsubscribed','не отписался','Subscribed','Unknown','Remote-first']) {
-      expect({[name]:value},'Ready');
+      expect({[name]:value},name.endsWith('Status') && value!=='Subscribed'?'Manual Review':'Ready');
     }
     expect({'Email Status':'',[name]:'verified'},'Manual Review');
   }
@@ -113,10 +113,10 @@ test('3.2.4 · Catch All Email is held',()=>{
   }
 });
 
-test('3.2.4 · Future verification dates are invalid, with one day of time zone tolerance',()=>{
-  for (const value of ['2099-01-01','2027-01-15','2026-12-29','12/30/2026','2026-12-28T12:00:01Z']) {
+test('3.2.4 · Future verification dates are invalid, without a future-date allowance',()=>{
+  for (const value of ['2026-12-28','2099-01-01','2027-01-15','2026-12-29','12/30/2026','2026-12-28T12:00:01Z']) {
     assert(expect({'Last Verified':value},'Manual Review').invalidDate,value);
     assert(expect({'Last Verified':'2026-12-01','Email Verified At':value},'Manual Review').invalidDate,value);
   }
-  for (const value of ['2026-12-27','2026-12-28','2026-12-01','12/01/2026','']) expect({'Last Verified':value},'Ready');
+  for (const value of ['2026-12-27','2026-12-01','12/01/2026','']) expect({'Last Verified':value},'Ready');
 });

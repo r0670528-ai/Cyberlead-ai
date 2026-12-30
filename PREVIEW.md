@@ -1,4 +1,4 @@
-# CyberLead AI v3.2.4 · DNS Syntax & Opt-Out Coverage
+# CyberLead AI v3.2.5 · Contact and export hardening
 
 Run `npm run preview` and open http://127.0.0.1:4185. The 3D scene uses local Three.js 0.179.1 modules with a static fallback when WebGL is unavailable. Only explicit DNS checks contact Cloudflare. The static site uses no bundler.
 
@@ -10,19 +10,30 @@ Run `npm run build` to copy the public files listed in `static-files.js` into `d
 
 ## Consent and verification
 
-The browser and both bot workers use the same CSV rules. A CRM opt-out, unsubscribe reason or withdrawn subscription overrides a valid mailbox. Ignoring a contact ID or personal LinkedIn profile only changes the visible mapping. The audit still checks those source identifiers for opt-outs. An alternate address listed for an opted-out contact is excluded wherever it appears as a primary address in that import. This exact match does not merge separate people. Consent columns with CRM scope words (Has Opted Out, Global Unsubscribe, Marketing Consent) are recognized. FALSE in an opt-in column counts as an opt-out, and an empty cell is neutral.
+The browser and both bot workers use the same CSV rules. A CRM opt-out, unsubscribe reason or withdrawn subscription overrides a valid mailbox. Ignoring a contact ID or personal LinkedIn profile only changes the visible mapping. The audit still checks those source identifiers for opt-outs. An alternate address listed for an opted-out contact is excluded wherever it appears as a primary address in that import. This exact match does not merge separate people. Consent columns with CRM scope words (Has Opted Out, Global Unsubscribe, Marketing Consent) are recognized. FALSE in an opt-in column counts as an opt-out. Optional negative flags can be empty. Declared verification, subscription and CRM status columns must contain explicit positive evidence. Blank or unfamiliar values require review even when strict mode is disabled. Active and subscribed cannot verify a mailbox by themselves.
 
 A blocked domain includes its subdomains. Alternate addresses are checked against the blocklist by address and by company domain. For free and disposable providers only the exact alternate address counts.
 
-Unknown, risky or unrecognized values in a catch-all column require manual review. Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates, dates more than one day in the future and verification older than 180 days require manual review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
+Unknown, risky or unrecognized values in a catch-all column require manual review. Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates, future dates and verification older than 180 days require quarantine. Any recorded bounce date also requires review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
 
-Tags, list names, lifecycle stages and reply outcomes exclude a contact only when they contain an explicit opt-out, complaint or invalid status. Other labels are neutral. FALSE in an email permission column counts as an opt-out.
+Notes, tags, list names, stages and reply outcomes are scanned for denial and risk terms after normalizing punctuation and case. Explicit status columns also require an allowed value. FALSE in an email permission column counts as an opt-out.
 
 An SPF record with a malformed term (for example a space inside `include:`) or a DMARC record with an unusable `rua` or `ruf` address needs review and does not pass sender approval. The check covers syntax only. It does not resolve nested includes or count SPF lookups.
 
+Launch Readiness averages points across all imported rows. Each Ready row earns 60 points for passing the audit, 25 for successful live recipient MX and 15 for clean populated copy, including opener, subject and template checks. Pending exports or an active hold set the score to zero. The separate Flight Score measures the Ready share.
+
+## Function configuration
+
+Configure secrets in the Netlify Functions environment and redeploy after changes. Never put them in the static bundle.
+
+- Telegram requires `TELEGRAM_BOT_TOKEN`, `ADMIN_CHAT_ID` and `TELEGRAM_WEBHOOK_SECRET`. Set the same secret when registering the webhook.
+- Slack requires `SLACK_SIGNING_SECRET`. Direct file messages also require `SLACK_BOT_TOKEN` and the site's HTTPS Netlify origin.
+- The separate Clay relay requires `CLAY_PREVIEW_ACCESS_KEY` with 24–500 non-whitespace characters. Only the Clay webhook endpoint is accepted.
+- Web access returns HTTP 503 with `pro_not_configured` or `pro_configuration_invalid` for missing or unusable server configuration. An unauthorized key returns 403.
+
 ## Web access
 
-Starter allows 500 records per CSV, audit, review and quarantine downloads. Pro allows 50,000, campaign CSV/JSON, the launch pack, Clay exports and Claygent. The display density setting is independent of the plan. The Pro request opens an email order form.
+Starter allows 500 records per CSV, audit, review and quarantine downloads. Pro allows 50,000, campaign CSV/JSON, the launch pack, Clay exports and Claygent. The source count, completed audit count and output size are checked again at download. Review and quarantine files require separate confirmation. Held contacts cannot be promoted in a campaign export. Anonymous company records in Clay are opt-in. The Pro request opens an email order form.
 
 Set `CYBERLEAD_WEB_PRO_KEYS` in the function environment to comma-separated, individually issued high-entropy keys with prefix `CL-PRO-` or `CL-AGENCY-` and 24–128 letters, digits, underscores or hyphens. Keep these separate from bot keys. The same-origin `/api/web-access` endpoint accepts only a key. The page retains a successful decision in memory until reload. Without configured keys Starter remains active. This client-side feature gate cannot prevent modification of downloaded JS. It provides no billing or server-side entitlement enforcement for local CSV operations.
 
@@ -40,7 +51,7 @@ For a full Netlify deployment use the repository root with `netlify.toml`. Uploa
 
 The ROI calculation is `(excluded rows × credits per row × value per credit − audit cost) / audit cost`. The HTML and print-ready agency report contains aggregate counts. Save it as PDF from the print dialog.
 
-Launch Approval requires Ready leads, an MX/SPF/DMARC pass, low copy risk, a target within the conservative warmup guidance, and three Inbox observations. Google Workspace and Microsoft 365 outlooks show the local heuristic alongside manually recorded Gmail and Outlook results. Retest if the sender or copy changes.
+Launch Approval requires Ready leads with live MX, a sender MX/SPF/DMARC pass, clean copy, a target within the conservative warmup guidance, and three Inbox observations. Google Workspace and Microsoft 365 outlooks show the local heuristic alongside manually recorded Gmail and Outlook results. Retest if the sender or copy changes.
 
 ## Integrations
 

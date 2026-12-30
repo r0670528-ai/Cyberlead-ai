@@ -38,7 +38,7 @@ test('v3.1 vendor headers, conflicts and strict empty verification', () => {
     assert.deepEqual(rows.map(r=>r.status),['Excluded','Ready']);
   }
   assert.equal(audit([row(0,'')],headers.slice(0,3))[0].status,'Manual Review');
-  assert.equal(audit([row(0,'')],headers,undefined,false)[0].status,'Ready');
+  assert.equal(audit([row(0,'')],headers,undefined,false)[0].status,'Manual Review');
   assert.equal(audit([row(0,'unknown')],headers,undefined,false)[0].status,'Manual Review');
   assert.equal(audit([row(0,'valid | opted out')])[0].status,'Excluded');
 });

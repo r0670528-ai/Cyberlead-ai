@@ -38,7 +38,7 @@ for (const item of cases) {
       assert(clay.every(row=>!row[0] && !row[1] && !row[2] && row.at(-1)==='Company'));
       if (!review) assert.equal(clay.length,0);
       assert.equal(buildExport(held,'review',false).data.length,review ? 1 : 0);
-      assert.equal(buildExport(held,'quarantine',false).data.length,item.catchAll ? 1 : 0);
+      assert.equal(buildExport(held,'quarantine',false).data.length,review ? 1 : 0);
     }
     const original = item.rows.at(-1).slice(0,7);
     const approved = qa.snapshot(audit([original],Audit.detect(headers.slice(0,7))),stop);
@@ -55,7 +55,7 @@ test('Consent flags are independent of mailbox verification and true vetoes win'
     ['Unsubscribe Reason','Too many emails','Excluded'],['Email Subscription Status','subscribed','Ready'],
     ['Unsubscribe Reason','Отписался','Excluded'],['Email Subscription Status','未確認','Manual Review'],
     ['Email Subscription Status','Opted Out','Excluded'],['Email Subscription Status','pending','Manual Review'],
-    ['Email Domain Catch-All','No','Ready'],['Domain Status','not catch-all','Ready'],
+    ['Email Domain Catch-All','No','Ready'],['Domain Status','not catch-all','Manual Review'],
     ['ZeroBounce Status','valid - catch_all - do_not_mail','Excluded'],
   ]) assert.equal(audit([lead(1,{[name]:text})])[0].status,expected,name+'='+text);
   const map = Audit.detect(headers);

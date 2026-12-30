@@ -31,7 +31,7 @@ function check(label,actual,want){
 }
 const opt={normalize:true,cleanFirst:true,cleanCompany:true,cap:1,now:Date.UTC(2026,11,1)};
 const H=['Email','First Name','Company Name','Email Status','Last Name','LinkedIn URL','Website','Opener','source_url','Contact ID','Domain Status','MX Host','Job Title'];
-const one=(i,changes={})=>Object.assign(['anna@co'+i+'.example','ANNA','Team "'+i+'", GmbH','valid','Müller','https://www.linkedin.com/in/x'+i+'?v=3&a=b','','','','id'+i,'','','CEO'],changes);
+const one=(i,changes={})=>Object.assign(['anna@co'+i+'.example','ANNA','Team "'+i+'", GmbH','valid','Müller','https://www.linkedin.com/in/x'+i+'?v=3&a=b','','','','id'+i,'valid','','CEO'],changes);
 const audit=(data,opts={},stop=[],headers=H)=>run(data,detect(headers),{...opt,...opts},suppression(stop));
 const exportAs=(rows,p='instantly',kind='instantly')=>checkedCSV(CSV,buildExport(rows,kind,true,p)).csv;
 const read=csv=>CSV.parse(csv,{delimiter:','}).data;

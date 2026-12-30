@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-const response = statusCode => ({
+const response = (statusCode, error) => ({
   statusCode,
   headers: { 'Content-Type':'application/json', 'Cache-Control':'no-store' },
-  body: JSON.stringify({pro:statusCode === 200}),
+  body: JSON.stringify({pro:statusCode === 200, error}),
 });
 const digest = value => createHash('sha256').update(value).digest();
 const validKey = /^CL-(?:PRO|AGENCY)-[a-zA-Z0-9_-]{24,128}$/;
@@ -20,9 +20,11 @@ export const handler = async event => {
     if (Object.keys(data).length !== 1 || typeof data.key !== 'string') return response(400);
     key = data.key;
   } catch { return response(400); }
-  const allowed = (process.env.CYBERLEAD_WEB_PRO_KEYS || '').split(/[\s,]+/).filter(k=>validKey.test(k));
-  if (!allowed.length) return response(503);
-  if (!validKey.test(key)) return response(403);
+  const configured = process.env.CYBERLEAD_WEB_PRO_KEYS?.trim();
+  if (!configured) return response(503, 'pro_not_configured');
+  const allowed = configured.split(/[\s,]+/).filter(k=>validKey.test(k));
+  if (!allowed.length) return response(503, 'pro_configuration_invalid');
+  if (!validKey.test(key)) return response(403, 'invalid_key_format');
   const candidate = digest(key);
   return response(allowed.some(k=>timingSafeEqual(digest(k),candidate)) ? 200 : 403);
 };

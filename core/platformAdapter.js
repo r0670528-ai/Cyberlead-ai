@@ -24,9 +24,19 @@ export function detectSchema(headers) {
     pattern.split(',').every(field => keys.includes(field))))?.[0] ?? 'Custom CSV';
 }
 
+export const webLimits = Object.freeze({ starter:500, pro:50000, demo:25 });
+
+// Enforce the size of the original import, not a filtered view of that import.
+export function webExportAllowed(tier, kind, imported, audited, output = 0) {
+  return Object.hasOwn(webLimits, tier) && Number.isSafeInteger(imported) && imported > 0 &&
+    imported === audited && imported <= webLimits[tier] &&
+    Number.isSafeInteger(output) && output >= 0 && output <= imported &&
+    (['review','quarantine'].includes(kind) || (tier !== 'starter' && ['instantly','clay'].includes(kind)));
+}
+
 export function eligible(row, platform, provider = '') {
   if (row.previousCatchAll && !row.catchAllConfirmed) return false;
-  if (row.status !== 'Ready' || row.quarantine || (provider && row.mx?.provider !== provider)) return false;
+  if (row.auditedStatus !== 'Ready' || row.status !== 'Ready' || row.quarantine || (provider && row.mx?.provider !== provider)) return false;
   if (platform === 'heyreach') return Boolean(row.profile && row.data.first && row.data.last);
   if (platform === 'expandi') return Boolean(row.profile);
   return true;

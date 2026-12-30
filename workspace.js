@@ -41,7 +41,7 @@ function campaignHeld() {
 }
 
 function exportsPaused() {
-  return Boolean(state.catchError || AgencySettings.loadError || state.agencyPending || state.workspaceError ||
+  return Boolean((state.input && !permittedExport('review')) || state.catchError || AgencySettings.loadError || state.agencyPending || state.workspaceError ||
     state.pendingDraft || state.loadingStop || state.stopError || mxJob);
 }
 
@@ -65,9 +65,7 @@ function renderWorkspaceState() {
   byId('launch-pack').disabled = !proTools() || exportsPaused() || campaignHeld() || !campaignRows().length;
   byId('review-sample').disabled = exportsPaused() || !state.rows.length;
   byId('save-snapshot').disabled = exportsPaused() || !state.counts?.Ready || state.input?.sample;
-  byId('verify-mx').disabled = Boolean(mxJob) || state.loadingStop || state.stopError || !state.rows.some((row) =>
-    row.emailDomain && (row.status === 'Ready' || row.code === 'mx-pending' ||
-      (row.status === 'Manual Review' && row.mx?.status === 'error')));
+  byId('verify-mx').disabled = Boolean(mxJob) || state.loadingStop || state.stopError || !state.rows.some(Shield.mxCandidate);
   byId('cancel-mx').hidden = !mxJob;
   renderGuided();
   globalThis.refreshV25?.();
@@ -504,9 +502,7 @@ async function checkBatchMX() {
     status('mx-status', 'Demo uses example MX records only. Load a real CSV to run live DNS checks.');
     return;
   }
-  const domains = [...new Set(state.rows.filter((row) => row.emailDomain &&
-     (row.status === 'Ready' || row.code === 'mx-pending' ||
-       (row.status === 'Manual Review' && row.mx?.status === 'error'))).map((row) => row.emailDomain))];
+  const domains = [...new Set(state.rows.filter(Shield.mxCandidate).map((row) => row.emailDomain))];
   if (!domains.length) return;
   const controller = new AbortController();
   mxJob = controller;
@@ -721,6 +717,7 @@ byId('compare-file').addEventListener('change', (event) => {
 });
 byId('review-sample').addEventListener('click', () => {
   try {
+    if (exportsPaused() || !permittedExport('review')) return;
     const sample = LaunchQA.reviewSample(state.rows);
     const data = sample.map((row) => [String(row.index + 2), statusLabel(row.status),
       row.code === 'suppression' ? '' : row.data.company, row.code === 'suppression' ? '' : row.data.title, row.reasons.join('; ')]);

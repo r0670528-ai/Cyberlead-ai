@@ -171,7 +171,7 @@ function json(statusCode, ok) {
 export const handler = async (event, context) => {
   if (event.httpMethod !== 'POST') return json(200, true);
   const { TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, TELEGRAM_WEBHOOK_SECRET } = process.env;
-  if (!TELEGRAM_BOT_TOKEN?.trim() || !TELEGRAM_WEBHOOK_SECRET?.trim() || !ADMIN_CHAT_ID?.trim()) return json(503, false);
+  if (!TELEGRAM_BOT_TOKEN?.trim() || !/^[A-Za-z0-9_-]{1,256}$/.test(TELEGRAM_WEBHOOK_SECRET?.trim() || '') || !ADMIN_CHAT_ID?.trim()) return json(503, false);
   const suppliedSecret = Object.entries(event.headers ?? {})
     .find(([name]) => name.toLowerCase() === 'x-telegram-bot-api-secret-token')?.[1];
   if (!matchesSecret(TELEGRAM_WEBHOOK_SECRET?.trim(), suppliedSecret)) {

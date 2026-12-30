@@ -8,7 +8,7 @@ export const headers = [
 export function lead(n, changes = {}) {
   const values = {
     Email:'lea'+n+'@co'+n+'.example', 'First Name':'Lea', 'Last Name':'White', Company:'Group '+n,
-    'Email Status':'valid', 'LinkedIn URL':'https://linkedin.com/in/lea-'+n, Website:'www.co'+n+'.example',
+    'Email Status':'valid', 'Domain Status':'valid', 'Email Subscription Status':'subscribed', 'ZeroBounce Status':'valid', 'LinkedIn URL':'https://linkedin.com/in/lea-'+n, Website:'www.co'+n+'.example',
     'Contact ID':'id-'+n, 'Unsubscribed from all email':'FALSE', ...changes,
   };
   return headers.map(name => values[name] ?? '');

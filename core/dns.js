@@ -38,15 +38,28 @@ function provider(host) {
   return 'custom';
 }
 
+const mailHost = value => typeof value === 'string' && value.length <= 253 &&
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(value);
+
 function assessMx(answer) {
-  if (answer.status === 'unknown') return { status: 'unknown' };
-  const records = answer.records.map((record) => {
-    if (typeof record === 'object') return record;
-    const [priority, exchange] = record.trim().split(/\s+/);
-    return { priority: Number(priority), exchange };
-  });
-  if (records.length === 1 && records[0].priority === 0 && ['', '.'].includes(records[0].exchange)) {
-    return { status: 'missing', nullMx: true };
+  if (answer?.status === 'nxdomain') return { status:'missing' };
+  const unknown = { status:'unknown' };
+  if (answer?.status !== 'ok' || !Array.isArray(answer.records)) return unknown;
+  const records = [];
+  for (const raw of answer.records) {
+    let {priority,exchange} = raw ?? {};
+    if (typeof raw === 'string') {
+      const match = /^(\d{1,5})\s+(\S+)$/.exec(raw.trim());
+      if (!match) return unknown;
+      priority = Number(match[1]);
+      exchange = match[2];
+    }
+    if (!Number.isInteger(priority) || priority < 0 || priority > 65535) return unknown;
+    if (priority === 0 && ['', '.'].includes(exchange) && answer.records.length === 1) {
+      return { status:'missing', nullMx:true };
+    }
+    if (typeof exchange !== 'string' || !mailHost(exchange.replace(/\.$/,''))) return unknown;
+    records.push({priority,exchange});
   }
   const hosts = records.filter(({ exchange }) => exchange && exchange !== '.')
     .map(({ exchange, priority }) => ({ exchange: exchange.toLowerCase().replace(/\.$/, ''), priority }))
@@ -56,7 +69,7 @@ function assessMx(answer) {
 }
 
 export function mxResult(answer) {
-  if (answer.status === 'nxdomain') return { status: 'nxdomain' };
+  if (answer?.status === 'nxdomain') return { status: 'nxdomain' };
   const mx = assessMx(answer);
   if (mx.status === 'unknown') return { status: 'error' };
   if (mx.status !== 'ok') return { status: mx.nullMx ? 'null' : 'missing' };
@@ -67,18 +80,40 @@ export function mxResult(answer) {
 }
 
 function txtRecords(answer) {
-  return answer.records.map(record => (Array.isArray(record) ? record.join('') :
-    record.replace(/"\s*"/g, '').replace(/^"|"$/g, '')).trim());
+  if (answer?.status === 'nxdomain') return [];
+  if (answer?.status !== 'ok' || !Array.isArray(answer.records)) return null;
+  const result = [];
+  for (const raw of answer.records) {
+    // Node returns arrays of TXT chunks, DoH returns one or more quoted strings.
+    let text;
+    if (Array.isArray(raw) && raw.every(s=>typeof s==='string')) text = raw.join('');
+    else if (typeof raw === 'string') {
+      text = raw.trim();
+      if (text.startsWith('"')) {
+        if (!/^(?:"[^"]*"\s*)+$/.test(text)) return null;
+        text = text.slice(1,-1).replace(/"\s*"/g,'');
+      }
+    } else return null;
+    result.push(text.trim());
+  }
+  return result;
 }
 
 const hostname = /^(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.?$/i;
 const quote = text => '"' + (text.length > 80 ? text.slice(0,79) + '…' : text) + '"';
-const target = value => hostname.test(value) || (/%\{/.test(value) && !/%(?!\{[a-z]\d*r?[.\-+,/_=]*\}|[%_-])/i.test(value));
+function target(value) {
+  if (value.length > 253) return false;
+  // Only the macro letters permitted in SPF domain-specs. A replacement
+  // must still fit a complete DNS name after expansion.
+  const expanded = value.replace(/%\{[slodipvh]\d*r?[.\-+,/_=]*\}/gi,'macro');
+  return hostname.test(expanded);
+}
 
 function spfTerm(term) {
   const modifier = /^([a-z][a-z0-9_.-]*)=(.*)$/i.exec(term);
-  if (modifier) return !/^(?:redirect|exp)$/i.test(modifier[1]) || target(modifier[2]);
-  const [, name, value, cidr] = /^[-~+?]?([a-z0-9]+)(?::([^/]*(?:%\{[^}]*\}[^/]*)*))?((?:\/.*)?)$/i.exec(term) ?? [];
+  if (modifier) return /^(?:redirect|exp)$/i.test(modifier[1]) ? target(modifier[2]) :
+    Boolean(modifier[2]) && !/[%{}]/.test(modifier[2]);
+  const [, name, value, cidr] = /^[-~+?]?([a-z0-9]+)(?::((?:[^/%]|%\{[^}]*\})*))?((?:\/.*)?)$/i.exec(term) ?? [];
   const kind = name?.toLowerCase();
   const prefix = (text, max) => !text || (/^\/\d{1,3}$/.test(text) && Number(text.slice(1)) <= max);
   if (kind === 'all') return value === undefined && !cidr;
@@ -88,7 +123,7 @@ function spfTerm(term) {
     const [, v4, v6] = /^(\/\d+)?(?:\/(\/\d+))?$/.exec(cidr) ?? [null, '/x'];
     return (value === undefined || target(value)) && prefix(v4,32) && prefix(v6,128);
   }
-  if (kind === 'ip4') return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value ?? '') && value.split('.').every(n => Number(n) <= 255) && prefix(cidr,32);
+  if (kind === 'ip4') return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(value ?? '') && value.split('.').every(n => (n.length === 1 || n[0] !== '0') && Number(n) <= 255) && prefix(cidr,32);
   if (kind === 'ip6') {
     try { return /^[0-9a-f:.]+$/i.test(value ?? '') && Boolean(new URL('http://[' + value + ']/')) && prefix(cidr,128); }
     catch { return false; }
@@ -99,6 +134,14 @@ function spfTerm(term) {
 // One malformed term makes receivers return permerror for the whole record.
 function spfIssue(record) {
   const terms = record.split(/\s+/).slice(1).filter(Boolean);
+  if (!terms.length) return 'Invalid empty SPF policy';
+  const seen = new Set();
+  for (const term of terms) {
+    const key = term.match(/^(exp|redirect)=/i)?.[1]?.toLowerCase() ||
+      (/^[-~+?]?all$/i.test(term) ? 'all' : '');
+    if (key && seen.has(key)) return 'Duplicate SPF term ' + quote(key);
+    if (key) seen.add(key);
+  }
   const i = terms.findIndex(term => !spfTerm(term));
   if (i < 0) return '';
   const next = terms[i + 1];
@@ -109,13 +152,29 @@ function spfIssue(record) {
 
 // Receivers silently drop unusable report addresses, so no reports ever arrive.
 function reportIssue(record) {
-  for (const part of record.split(';')) {
+  const tags = new Set();
+  for (const part of record.split(';').slice(1)) {
+    if (!part.trim()) continue;
+    const pair = /^\s*([a-z][a-z0-9_-]*)\s*=\s*(.+?)\s*$/i.exec(part);
+    if (!pair || !pair[2].trim()) {
+      if (/^\s*(rua|ruf)\s*=/i.test(part)) return 'Invalid '+part.trim().slice(0,3).toLowerCase()+' address';
+      return 'Invalid DMARC tag';
+    }
+    const key = pair[1].toLowerCase();
+    if (tags.has(key)) return 'Duplicate DMARC tag ' + quote(key);
+    tags.add(key);
+    if (key === 'ri' && !/^\d+$/.test(pair[2])) return 'Invalid DMARC report interval';
+    if (key === 'fo' && !/^[01ds](?::[01ds])*$/i.test(pair[2])) return 'Invalid DMARC failure option';
+    if (['adkim','aspf'].includes(key) && !/^[rs]$/i.test(pair[2])) return 'Invalid alignment mode';
+    if (['sp','np'].includes(key) && !/^(?:none|quarantine|reject)$/i.test(pair[2])) return 'Invalid DMARC subdomain policy';
     const [, tag, list] = /^\s*(rua|ruf)\s*=(.*)$/is.exec(part) ?? [];
     if (!tag) continue;
     for (const raw of list.split(',')) {
       const uri = raw.trim();
       const [, address] = /^mailto:([^\s@!]+@[^\s@!]+?)(?:!\d+[kmgt]?)?$/i.exec(uri) ?? [];
-      if (!address || !hostname.test(address.split('@')[1])) {
+      const [local,host] = address?.split('@') ?? [];
+      if (!address || address.length>254 || local.length>64 || !mailHost(host) ||
+          !/^[a-z0-9_+%-]+(?:\.[a-z0-9_+%-]+)*$/i.test(local) || /%(?![0-9a-f]{2})/i.test(local)) {
         return 'Invalid ' + tag.toLowerCase() + ' address ' + quote(uri) + '. Use mailto:name@example.com';
       }
     }
@@ -124,9 +183,10 @@ function reportIssue(record) {
 }
 
 function assessPolicy(answer, spf, strictSpf) {
-  if (answer.status === 'unknown') return { status: 'unknown' };
+  const text = txtRecords(answer);
+  if (!text) return { status:'unknown' };
   const version = spf ? /^v=spf1(?:\s|$)/i : /^v=DMARC1(?:\s*;|$)/i;
-  const records = txtRecords(answer).filter((record) => version.test(record));
+  const records = text.filter((record) => version.test(record));
   if (!records.length) return { status: 'missing' };
   if (records.length > 1) return { status: 'warning', multiple: true };
   if (spf) {
@@ -145,8 +205,9 @@ function assessPolicy(answer, spf, strictSpf) {
 
 // A selector lookup can show a published key, never prove a message was signed.
 function assessDkim(answer, selector) {
-  if (answer.status === 'unknown') return { selector, status:'unknown' };
-  const keys = txtRecords(answer).filter(record => /(?:^|;)\s*p\s*=/i.test(record));
+  const text = txtRecords(answer);
+  if (!text) return { selector, status:'unknown' };
+  const keys = text.filter(record => /(?:^|;)\s*p\s*=/i.test(record));
   if (!keys.length) return { selector, status:'missing' };
   const parts = keys[0].split(';').map(tag=>tag.trim());
   const versions = parts.filter(tag=>/^v\s*=/i.test(tag));
@@ -159,9 +220,10 @@ function assessDkim(answer, selector) {
 
 export async function auditDomain(domain, { lookup = dns, strictSpf = true, selectors = [] } = {}) {
   const probes = [...new Set(selectors)].filter(s=>/^[a-z0-9][a-z0-9_-]{0,62}$/i.test(s)).slice(0,8);
+  const query = async (name,type) => lookup(name,type);
   const [mx, spf, dmarc, ...keys] = await Promise.allSettled([
-    lookup(domain, 'MX'), lookup(domain, 'TXT'), lookup('_dmarc.' + domain, 'TXT'),
-    ...probes.map(selector=>lookup(selector+'._domainkey.'+domain,'TXT')),
+    query(domain, 'MX'), query(domain, 'TXT'), query('_dmarc.' + domain, 'TXT'),
+    ...probes.map(selector=>query(selector+'._domainkey.'+domain,'TXT')),
   ]);
   const answer = (result) => result.status === 'fulfilled' ? result.value : { status: 'unknown', records: [] };
   const result = {
