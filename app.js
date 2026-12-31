@@ -729,8 +729,10 @@ byId('activate-form').onsubmit = async event => {
   try {
     const response = await fetch('/api/web-access',{
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({key}),
-      redirect:'error', credentials:'omit', cache:'no-store', signal:AbortSignal.timeout(8000),
+      // Protected Netlify previews require the site's login cookie on this same-origin request.
+      redirect:'error', credentials:'same-origin', cache:'no-store', signal:AbortSignal.timeout(8000),
     });
+    if (response.status === 401) return status('access-status','Your site login is required. Sign in to this preview and retry.',true);
     if (response.status === 403) return status('access-status','Invalid web key. Check your Pro access email.',true);
     const decision = await response.json();
     if (response.status === 503 && decision.error === 'pro_configuration_invalid') {

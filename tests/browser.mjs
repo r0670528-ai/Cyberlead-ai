@@ -31,6 +31,15 @@ try {
   browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || (process.platform==='win32'?'msedge':undefined),headless:true});
   const context=await browser.newContext({acceptDownloads:true});
   context.setDefaultTimeout(10000);
+  // A protected preview authenticates the visitor before running the function.
+  // Observe only the synthetic login cookie at the loopback server boundary.
+  const previewSessions = [];
+  await context.addCookies([{name:'preview_session',value:'fixture',url:root+'/',httpOnly:true,sameSite:'Strict'}]);
+  server.prependListener('request',req=>{
+    if(req.url==='/api/web-access' && req.method==='POST') {
+      previewSessions.push(req.headers.cookie?.includes('preview_session=fixture') === true);
+    }
+  });
   context.on('page',page=>{
     page.on('pageerror',e=>errors.push(e.message));
     page.on('console',m=>{ if(m.type()==='error') errors.push(m.text()); });
@@ -315,6 +324,7 @@ try {
   assert(await el('#results').isHidden());
   assert.deepEqual(requests.map(([url,body])=>[url,JSON.parse(body).key===key,Object.keys(JSON.parse(body))]),
     Array(2).fill(['/api/web-access',true,['key']]));
+  assert.deepEqual(previewSessions,[true,true],'Both activations must preserve the same-origin preview login');
   assert.deepEqual(errors,[]);
   console.log('Pro 50,000/50,001, only two key checks, no console errors or CSP violations');
 } finally {
