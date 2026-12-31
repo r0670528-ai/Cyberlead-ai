@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { connectLambda, getStore } from '@netlify/blobs';
 
-export const footer = 'Verified by CyberLead AI · cyberleadai.com';
+export const footer = 'Verified by CyberLead AI · cyberlead.netlify.app';
 export const watermark = (text, tier) => tier==='Free' ? text+'\n\n'+footer : text;
 
 // Conditional writes keep a single bounded bucket per account across cold starts.

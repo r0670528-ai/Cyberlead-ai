@@ -33,7 +33,7 @@ export const handler = async event => {
   let payload;
   try { payload = JSON.parse(request.body); }
   catch { return {statusCode:400}; }
-  if (!payload || typeof payload !== 'object') return {statusCode:400};
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return {statusCode:400};
   const message = fileMessage(payload);
   if (!message) return {statusCode:200};
   if (!process.env.SLACK_BOT_TOKEN?.trim()) return {statusCode:503};
@@ -61,8 +61,14 @@ export const handler = async event => {
       await slack('files.completeUploadExternal',{files,channel_id:channel,initial_comment:report});
     }
   } catch (error) {
-    await reply(watermark(error instanceof InputError ? error.message :
-      'Could not process this upload. Please send the CSV again or use the web auditor.',tier));
+    try {
+      await reply(watermark(error instanceof InputError ? error.message :
+        'Could not process this upload. Please send the CSV again or use the web auditor.',tier));
+    } catch {
+      // Keep file names, tokens and upload URLs out of the function log.
+      console.error('Slack file reply could not be delivered.');
+      return {statusCode:502};
+    }
   }
   return {statusCode:200};
 };

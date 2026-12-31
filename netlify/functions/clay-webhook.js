@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { detect, run, campaignSuppression } from '../../core/auditorEngine.js';
+import { detect, run, campaignSuppression, parseBlocklist } from '../../core/auditorEngine.js';
 
 const result = (statusCode, ok = false) => ({
   statusCode,
@@ -14,7 +14,8 @@ export async function handler(event) {
   if (!access || !/^\S{24,500}$/.test(access)) return result(503);
   const provided = Object.entries(event.headers ?? {}).find(([name]) => name.toLowerCase() === 'x-preview-access')?.[1];
   if (typeof provided !== 'string' || provided.length > 500 || !timingSafeEqual(hash(provided), hash(access))) return result(403);
-  if (event.isBase64Encoded || typeof event.body !== 'string' || Buffer.byteLength(event.body) > 64000) return result(413);
+  if (event.isBase64Encoded || typeof event.body !== 'string') return result(400);
+  if (Buffer.byteLength(event.body) > 64000) return result(413);
 
   let url, lead, token, key;
   try {
@@ -32,7 +33,9 @@ export async function handler(event) {
   const columns = Object.keys(lead);
   const mapping = detect(columns);
   mapping.email = columns.indexOf('Email');
-  const [row] = run([Object.values(lead)], mapping, {}, campaignSuppression());
+  const blocklist = parseBlocklist((process.env.CYBERLEAD_BOT_SUPPRESSION || '').replace(/[\s,;]+/g, '\n'));
+  if (blocklist.invalid.length) return result(503);
+  const [row] = run([Object.values(lead)], mapping, {}, campaignSuppression(blocklist.entries));
   if (!row.emailDomain || row.status === 'Excluded' || row.quarantine || row.signals.review ||
       (row.mx && row.mx.status !== 'found')) return result(422);
   const headers = { 'Content-Type': 'application/json', 'x-clay-webhook-idempotency-key': key };

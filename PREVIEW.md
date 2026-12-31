@@ -16,9 +16,11 @@ A blocked domain includes its subdomains. Alternate addresses are checked agains
 
 Unknown, risky or unrecognized values in a catch-all column require manual review. Catch-all flags, domain labels and composite verification results send the domain to quarantine. A missing verification date is optional. Invalid calendar dates, future dates and verification older than 180 days require quarantine. Any recorded bounce date also requires review. Use YYYY-MM-DD or an ISO timestamp for portable date parsing.
 
+Boolean results such as Email Valid, Deliverable or Emailable must agree with the mailbox status. FALSE excludes the contact. FALSE in a Verified column requires review. Unmapped columns are checked for complete denial labels, and a denial phrase inside longer text requires review. Contact fields, company fields, links and message copy are not scanned this way. Numeric confidence scores are not interpreted.
+
 Notes, tags, list names, stages and reply outcomes are scanned for denial and risk terms after normalizing punctuation and case. Explicit status columns also require an allowed value. FALSE in an email permission column counts as an opt-out.
 
-An SPF record with a malformed term (for example a space inside `include:`) or a DMARC record with an unusable `rua` or `ruf` address needs review and does not pass sender approval. The check covers syntax only. It does not resolve nested includes or count SPF lookups.
+An SPF record with a malformed term (for example a space inside `include:`) or a DMARC record with an unusable `rua` or `ruf` address needs review and does not pass sender approval. The check covers syntax only. It counts direct SPF lookup terms against the limit of 10 but does not resolve nested includes.
 
 Launch Readiness averages points across all imported rows. Each Ready row earns 60 points for passing the audit, 25 for successful live recipient MX and 15 for clean populated copy, including opener, subject and template checks. Pending exports or an active hold set the score to zero. The separate Flight Score measures the Ready share.
 
@@ -28,8 +30,10 @@ Configure secrets in the Netlify Functions environment and redeploy after change
 
 - Telegram requires `TELEGRAM_BOT_TOKEN`, `ADMIN_CHAT_ID` and `TELEGRAM_WEBHOOK_SECRET`. Set the same secret when registering the webhook.
 - Slack requires `SLACK_SIGNING_SECRET`. Direct file messages also require `SLACK_BOT_TOKEN` and the site's HTTPS Netlify origin.
-- The separate Clay relay requires `CLAY_PREVIEW_ACCESS_KEY` with 24–500 non-whitespace characters. Only the Clay webhook endpoint is accepted.
+- The separate Clay relay requires `CLAY_PREVIEW_ACCESS_KEY` with 24–500 non-whitespace characters. Only the Clay webhook endpoint is accepted. Entries in `CYBERLEAD_BOT_SUPPRESSION` also apply to this relay.
 - Web access returns HTTP 503 with `pro_not_configured` or `pro_configuration_invalid` for missing or unusable server configuration. An unauthorized key returns 403.
+
+The web auditor's zero data retention statement applies to server copies of web CSV files. Browser storage, DNS queries, messaging platforms, server integrations and order correspondence are described separately in `privacy.html`. The public routes are `/privacy` and `/terms`. An invalid server suppression entry pauses the Clay relay until the configuration is corrected.
 
 ## Web access
 

@@ -75,10 +75,23 @@ try {
   };
   for (const [width,height] of [[390,844],[1280,720],[1440,900]]) {
     await p.setViewportSize({width,height});
-    for (const path of ['/','/auditor/']) {
+    for (const path of ['/privacy','/terms','/','/auditor/']) {
       await p.goto(root+path);
       if (hud) await el('iframe').first().waitFor({state:'visible'});
-      if(path==='/') {
+      if(path==='/privacy'||path==='/terms') {
+        const heading=path==='/privacy'?'Privacy Policy':'Terms of Service';
+        assert.equal(await text('h1'),heading);
+        assert.equal(await el('header nav a[aria-current="page"]').getAttribute('href'),path);
+        assert(await p.evaluate(()=>[...document.querySelectorAll('a[href^="#"]')].every(a=>document.getElementById(a.hash.slice(1)))));
+        assert.equal(await el('.legal-index a').count(),await el('article section').count());
+        if (process.env.CYBERLEAD_SCREEN_DIR && height!==720) {
+          await p.screenshot({path:process.env.CYBERLEAD_SCREEN_DIR+path+'-'+width+'.png'});
+        }
+        await click('.legal-index a[href="#orders"]');
+        assert.equal(new URL(p.url()).hash,'#orders');
+        assert(await el('#orders h2').isVisible());
+      } else if(path==='/') {
+        for (const slug of ['/privacy','/terms']) assert.equal(await el('footer a[href="'+slug+'"]').count(),1);
         assert.equal(await el('meta[name=robots][content*=noindex]').count(),0);
         if (width === 390) {
           await p.waitForFunction(()=>!document.querySelector('[data-turn]').disabled);
@@ -98,11 +111,21 @@ try {
         await click('#sample');
         await waitText('#segment-count','12 Ready');
         assert.equal(await el('#local-json').isDisabled(),false);
+        if(width===1440){
+          const [policy]=await Promise.all([p.waitForEvent('popup'),click('a[href="/privacy#browser"]')]);
+          await policy.locator('#browser').waitFor();
+          assert.match(await policy.locator('#browser').textContent(),/Zero Data Retention/);
+          await policy.locator('header a[href="/terms"]').click();
+          await policy.locator('#plans').waitFor();
+          assert.equal(await policy.locator('h1').textContent(),'Terms of Service');
+          await policy.close();
+          await waitText('#segment-count','12 Ready');
+        }
       }
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width+' '+path);
     }
   }
-  console.log('Both routes, three viewports, sample, no overflow. HUD fixture enabled:',Boolean(hud));
+  console.log('Four routes, three viewports, legal navigation, sample, no overflow. HUD fixture enabled:',Boolean(hud));
   const order=await context.newPage();
   await order.goto(root+await el('#plan-actions a').getAttribute('href'));
   await order.locator('#order[open]').waitFor();

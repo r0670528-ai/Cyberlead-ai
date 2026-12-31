@@ -143,7 +143,14 @@ function spfIssue(record) {
     if (key) seen.add(key);
   }
   const i = terms.findIndex(term => !spfTerm(term));
-  if (i < 0) return '';
+  if (i < 0) {
+    // RFC 7208 allows 10 lookups. Direct terms alone can exceed it. Terms after
+    // "all" are never evaluated, and "all" also disables redirect.
+    const end = terms.findIndex(term => /^[-~+?]?all$/i.test(term));
+    const lookups = (end < 0 ? terms : terms.slice(0,end)).filter(term =>
+      /^[-~+?]?(?:include|a|mx|ptr|exists)(?:[:/]|$)/i.test(term) || (end < 0 && /^redirect=/i.test(term))).length;
+    return lookups > 10 ? 'Invalid SPF policy: ' + lookups + ' DNS lookups exceed the limit of 10' : '';
+  }
   const next = terms[i + 1];
   if (next && !spfTerm(next) && /^[-~+?]?(?:include|exists|redirect|exp|a|mx|ptr|ip4|ip6)[:=]/i.test(terms[i]) &&
       spfTerm(terms[i] + next)) return 'Remove the space in ' + quote(terms[i] + ' ' + next);

@@ -26,7 +26,7 @@ test('Static CSP allows local modules and the exact print stylesheet with only t
   const header = config.match(/Content-Security-Policy = "([^"]+)"/)[1];
   assert(header.includes("frame-ancestors 'none'"));
   assert(header.includes(hash) && report.includes(hash));
-  for (const file of ['index.html','auditor/index.html']) {
+  for (const file of ['index.html','privacy.html','terms.html','auditor/index.html']) {
     const html = read(file);
     const meta = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
     assert(html.indexOf(meta) < html.indexOf('<link'));
@@ -38,7 +38,7 @@ test('Static CSP allows local modules and the exact print stylesheet with only t
       assert(policy.includes("script-src-elem 'self' 'sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='; script-src-attr 'none';"));
       assert.doesNotMatch(policy.replace(css,''),/unsafe-inline|unsafe-eval|blob:|\*/);
     }
-    if (file === 'index.html') assert.match(meta,/connect-src 'self';/);
+    if (file !== 'auditor/index.html') assert.match(meta,/connect-src 'self';/);
     else {
       assert.equal(header, meta + "; frame-ancestors 'none'");
       assert.match(meta,/connect-src 'self' https:\/\/cloudflare-dns\.com\/dns-query;/);
@@ -65,5 +65,22 @@ test('DNS accepts domain lookups only and never follows redirects or sends crede
     assert.equal(options.credentials,'omit');
     assert.equal(options.referrerPolicy,'no-referrer');
     assert.equal(options.redirect,'error');
+  }
+});
+
+test('Terms and privacy ship as linked static pages without scripts or forms',()=>{
+  for (const slug of ['privacy','terms']) {
+    assert.equal(files.get('/'+slug),slug+'.html');
+    assert(config.replace(/\r\n/g,'\n').includes('from = "/'+slug+'"\n  to = "/'+slug+'.html"\n  status = 200'));
+    const page=read(slug+'.html');
+    assert.doesNotMatch(page,/<(?:script|form|iframe)\b/i);
+    assert(page.includes('mailto:info@cyberleadai.com'));
+    for (const entry of ['index.html','auditor/index.html','privacy.html','terms.html']) {
+      assert(read(entry).includes('href="/'+slug+'"'),entry);
+    }
+  }
+  const policy=read('privacy.html');
+  for(const detail of ['100% locally','Zero Data Retention','Saved baselines','Cloudflare DNS','Telegram','Slack','Clay','Pro activation']) {
+    assert(policy.includes(detail),detail);
   }
 });

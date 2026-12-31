@@ -10,6 +10,7 @@ const HELP = [
   '/order описание задачи — отправить заявку инженеру из личного чата',
   '/dns example.com [селектор DKIM]',
   '/auth ключ лицензии',
+  'Конфиденциальность: https://cyberlead.netlify.app/privacy',
   'Free · 100 строк на файл и 3 проверки текста в сутки (UTC).',
 ].join('\n');
 
@@ -169,7 +170,7 @@ function json(statusCode, ok) {
 }
 
 export const handler = async (event, context) => {
-  if (event.httpMethod !== 'POST') return json(200, true);
+  if (event.httpMethod !== 'POST') return json(405, false);
   const { TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, TELEGRAM_WEBHOOK_SECRET } = process.env;
   if (!TELEGRAM_BOT_TOKEN?.trim() || !/^[A-Za-z0-9_-]{1,256}$/.test(TELEGRAM_WEBHOOK_SECRET?.trim() || '') || !ADMIN_CHAT_ID?.trim()) return json(503, false);
   const suppliedSecret = Object.entries(event.headers ?? {})

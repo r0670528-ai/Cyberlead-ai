@@ -64,7 +64,7 @@ const Audit = (() => {
       const indices = new Set();
       keys.forEach((name,i) => {
         if (names.has(name) || names.has(name.replace(/\d+$/,'')) || (key === 'email' && addressHeader.test(name)) ||
-            (key === 'verifiedAt' && /(?:verifi(?:ed|cation)|validat(?:ed|ion))(?:date|time|timestamp|on|at)\d*$/.test(name))) indices.add(i);
+            (key === 'verifiedAt' && /(?:verifi(?:ed|cation)|validat(?:ed|ion))(?:date|time|timestamp|on|at)\d*$|^(?:email)?(?:last(?:email)?checked(?:at|on|date)?|checked(?:at|on|date))$|^(?:date|last)(?:email)?(?:verified|validated|checked)$/.test(name))) indices.add(i);
       });
       if (key === 'email') mapping.safety.addresses = [...indices];
       else mapping.safety[key === 'website' ? 'websites' : key] = indices;

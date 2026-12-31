@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-elem 'self' 'sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='; script-src-attr 'none'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'none'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="How CyberLead AI handles CSV files, browser storage, DNS checks, bots and orders.">
+<title>Privacy Policy · CyberLead AI</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body class="legal-page" id="top">
+<a class="skip" href="#content">Skip to Privacy Policy</a>
+<header class="top site-header">
+  <div class="shell top-inner">
+    <a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a>
+    <nav aria-label="Main navigation">
+      <a href="/">Overview</a>
+      <a href="/auditor">Auditor</a>
+      <a href="/privacy" aria-current="page">Privacy</a>
+      <a href="/terms">Terms</a>
+    </nav>
+  </div>
+</header>
+<main id="content" class="shell legal">
+  <header class="legal-intro">
+    <p class="eyebrow">CyberLead AI <span aria-hidden="true">/</span> Legal</p>
+    <h1>Privacy Policy</h1>
+    <p class="fine">Last updated <time datetime="2026-12-31">December 31, 2026</time></p>
+  </header>
+  <nav class="legal-index" aria-label="On this page">
+    <p class="eyebrow">On this page</p>
+    <ol>
+      <li><a href="#browser"><span aria-hidden="true">01</span>CSV processing</a></li>
+      <li><a href="#storage"><span aria-hidden="true">02</span>Saved on your device</a></li>
+      <li><a href="#connections"><span aria-hidden="true">03</span>Network requests</a></li>
+      <li><a href="#integrations"><span aria-hidden="true">04</span>Bots and Clay</a></li>
+      <li><a href="#orders"><span aria-hidden="true">05</span>Orders and services</a></li>
+      <li><a href="#choices"><span aria-hidden="true">06</span>Rights and contact</a></li>
+    </ol>
+  </nav>
+  <article aria-label="Privacy Policy">
+    <div class="legal-summary">
+      <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v5c0 5 4 8.5 8 10 4-1.5 8-5 8-10V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+      <div><strong>Your list stays in your browser.</strong><p>The web auditor runs locally and keeps no server copy of your CSV. Optional DNS checks share domains. Bots and managed services process data separately.</p></div>
+    </div>
+    <section id="browser" aria-labelledby="browser-heading">
+      <h2 id="browser-heading"><span aria-hidden="true">01</span>Your CSV in the web auditor</h2>
+      <p>CSV processing runs <strong>100% locally in your browser</strong>. When you open a lead list, suppression file or post-import comparison, your device reads it, maps columns, runs the checks and builds the reports and exports.</p>
+      <p><strong>Zero Data Retention for web CSV files</strong> means CyberLead AI receives no file upload or row database from the web auditor. We have no server copy to recover. You can run the standard audit and export without starting a DNS check or connecting a bot.</p>
+      <p>Use <strong>Clear CSV</strong> to remove the active list from the workspace. Closing the tab ends the active session. Saved browser data and files you download are separate.</p>
+    </section>
+    <section id="storage" aria-labelledby="storage-heading">
+      <h2 id="storage-heading"><span aria-hidden="true">02</span>What stays on your device</h2>
+      <p>The web auditor uses browser storage to keep selected tools working across visits. People who share your browser profile may be able to read these records.</p>
+      <ul>
+      <li><strong>Suppression lists and drafts</strong> can include full email addresses and domains.</li>
+      <li><strong>Saved baselines</strong> can include contact IDs, LinkedIn identifiers, email addresses, verification flags and blocked contacts. The auditor saves a baseline only when you choose to do so.</li>
+      <li><strong>Workspace settings and history</strong> include client names, column mappings, preferences, audit totals, Flight IDs and fingerprints of files, domains and exported catch-all addresses. The latest threat summary uses session storage.</li>
+      </ul>
+      <p>Clear an individual baseline in Agency HQ. To remove all local records, clear this site’s data in your browser settings. This also removes suppression lists and repeat-export warnings. Keep an authorized backup of your blocklist before clearing storage. Remove downloaded reports and clipboard copies separately.</p>
+    </section>
+    <section id="connections" aria-labelledby="connections-heading">
+      <h2 id="connections-heading"><span aria-hidden="true">03</span>When the browser connects to a service</h2>
+      <ul>
+      <li><strong>Optional DNS checks.</strong> When you request MX or sender checks, your browser sends domain queries to <a href="https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/" rel="noreferrer">Cloudflare DNS</a>. These requests expose your IP address and the domains being checked. They omit full email addresses, names and the rest of each row.</li>
+      <li><strong>Pro activation.</strong> Your web key goes to a CyberLead server function for validation. The function compares the key with configured credentials without logging the submitted key. Reloading the page ends the activation.</li>
+      <li><strong>Site delivery.</strong> <a href="https://www.netlify.com/privacy/" rel="noreferrer">Netlify</a> processes technical information such as IP addresses and requested URLs to serve and protect the site. CyberLead does not add advertising trackers to the auditor.</li>
+      </ul>
+    </section>
+    <section id="integrations" aria-labelledby="integrations-heading">
+      <h2 id="integrations-heading"><span aria-hidden="true">04</span>Telegram, Slack and Clay</h2>
+      <p>Files you send to a bot go through Telegram or Slack and a Netlify server function. The bot processes files and text in memory, looks up domains through DNS and returns results through the messaging service. Messages, attachments and results can remain in your chat under the platform’s policies and workspace settings.</p>
+      <p>CyberLead stores keyed fingerprints for bot accounts, license activation, usage limits and duplicate delivery prevention. Usage records are replaced as new periods are used. License and delivery records can persist until removed. These records contain no CSV rows. A private Telegram <code>/order</code> request sends its text, username if available and chat ID to our administrator.</p>
+      <p>The separate authenticated Clay integration receives the lead you submit to its webhook and forwards eligible data to Clay. Downloading a Clay CSV in the web auditor does not call that webhook. The browser’s zero-retention promise covers the local audit only.</p>
+    </section>
+    <section id="orders" aria-labelledby="orders-heading">
+      <h2 id="orders-heading"><span aria-hidden="true">05</span>Orders and professional services</h2>
+      <p>The order form creates an email draft or a copyable request. If you send it, we receive your name, work email, selected plan, notes and payment preference. We use them to answer your request, prepare an invoice and deliver your order. Please leave contact lists, credentials and card details out of the request.</p>
+      <p>We keep correspondence for the time needed to fulfill the order and resolve support or billing questions. We keep invoices for applicable accounting and legal retention periods. For a managed project, the agreed scope may involve providers such as Apollo, Prospeo, Clay, ZeroBounce or Instantly. Agree on data handling and deletion with us before sharing client records.</p>
+    </section>
+    <section id="choices" aria-labelledby="choices-heading">
+      <h2 id="choices-heading"><span aria-hidden="true">06</span>Your choices and privacy rights</h2>
+      <p>CyberLead AI handles service inquiries, orders and account administration. Where a legal basis is required, the purposes include responding to requests before a contract, performing agreed services, meeting legal obligations and protecting access against abuse. Service providers may process information in other countries. Contact us for details relevant to your order.</p>
+      <p>You control which leads to import. Obtain the necessary permissions, provide required notices and honor opt-outs. For a request about outreach you received, contact the sender who controls the list.</p>
+      <p>Depending on your location, you may request access, correction, erasure, restriction or portability of information we hold, object to processing or complain to a data protection authority. Email <a href="mailto:info@cyberleadai.com">info@cyberleadai.com</a>. We may ask you to verify your identity. Please do not attach your CSV.</p>
+      <p>We update the date on this page when this policy changes. See also the <a href="/terms">Terms of Service</a>.</p>
+    </section>
+    <a class="text-link" href="#top">Back to top ↑</a>
+  </article>
+</main>
+<footer><div class="shell footer-inner"><a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a><div><a href="mailto:info@cyberleadai.com">Contact</a><a href="/privacy" aria-current="page">Privacy Policy</a><a href="/terms">Terms of Service</a></div></div></footer>
+</body></html>

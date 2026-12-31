@@ -284,3 +284,54 @@ dialog h2 { margin-bottom: 10px; font-size: 22px }
   .threat-copy > [aria-hidden]:nth-last-child(2) { display: none }
   .footer-inner > div { gap: 18px }
 }
+
+/* Legal pages share the site's local typography and header. */
+.legal {
+  max-width: 1030px;
+  padding-top: clamp(26px, 5vw, 58px);
+  display: grid;
+  align-items: start;
+  grid-template-columns: 220px minmax(0, 1fr);
+  column-gap: clamp(30px, 5vw, 76px);
+  row-gap: 30px;
+}
+.legal-intro { grid-column: 1 / -1; padding-bottom: 24px; border-bottom: var(--border) }
+.legal h1 { margin: 9px 0; font-size: clamp(32px, 5vw, 46px); letter-spacing: -.045em }
+.legal .eyebrow { color: var(--muted) }
+.legal-index { position: sticky; top: 24px }
+.legal-index ol { margin: 12px 0 0; list-style: none; padding: 0 }
+.legal-index a { display: flex; padding: 8px 0; color: var(--light); font-size: 13px; align-items: baseline }
+.legal-index a:hover { color: var(--link) }
+.legal-index a span, .legal h2 span { color: var(--muted); font: 12px var(--mono); margin-right: 12px }
+.legal h2 { font-size: clamp(18px, 2vw, 21px); display: flex; align-items: baseline; margin-bottom: 12px }
+.legal section { padding-block: 26px; border-bottom: var(--border) }
+.legal section:target h2 span { color: var(--action) }
+.legal article p, .legal article li { font-size: 15px; line-height: 1.7; color: var(--light) }
+.legal article p + p, .legal ul { margin-top: 12px }
+.legal ul { padding-left: 20px; margin-bottom: 12px }
+.legal ul:last-child { margin-bottom: 0 }
+.legal article li + li { margin-top: 10px }
+.legal article strong { font-weight: 610; color: var(--fg) }
+.legal-summary { display: flex; align-items: flex-start; gap: 14px; padding: 20px; background: var(--panel); border: var(--border); border-radius: var(--radius) }
+.legal-summary svg { color: var(--pass); flex-shrink: 0 }
+.legal-summary strong { display: block; font-size: 17px; margin-bottom: 5px }
+.legal .text-link { display: inline-block; margin-top: 20px }
+.legal-page .footer-inner { padding-bottom: 74px }
+.rail-bottom .legal-links { margin-top: 14px }
+.rail-bottom .legal-links a { display: inline; margin: 0; padding: 0 }
+@media (max-width: 780px) {
+  .legal { grid-template-columns: minmax(0, 1fr); row-gap: 18px }
+  .legal-intro { padding-bottom: 18px }
+  .legal-index { position: static }
+  .legal-index ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; margin-top: 6px }
+  .legal-index a { font-size: 12px; min-height: 36px }
+  .legal-index a span { font-size: 10px; margin-right: 7px }
+  .legal-summary { padding: 14px; gap: 10px }
+  .legal-summary svg { width: 21px }
+  .legal article p, .legal article li { font-size: 14px }
+}
+@media print {
+  .legal-page .top, .legal-index, .legal-page footer, .legal .text-link { display: none }
+  .legal { display: block; padding: 0 }
+  .legal h2 { break-after: avoid }
+}

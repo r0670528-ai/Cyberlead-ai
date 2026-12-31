@@ -51,7 +51,7 @@ test('The publish tree is an exact copy of the public allowlist and contains no 
     actual.add(name);
   }
   assert.deepEqual(actual,expected);
-  for (const url of ['/','/auditor','/auditor/']) assert(actual.has(files.get(url)));
+  for (const url of ['/','/auditor','/auditor/','/privacy','/terms']) assert(actual.has(files.get(url)));
 });
 
 test('Netlify workers are explicitly included and follow the package module format', () => {
