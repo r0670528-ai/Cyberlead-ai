@@ -74,6 +74,7 @@ test('Terms and privacy ship as linked static pages without scripts or forms',()
     assert(config.replace(/\r\n/g,'\n').includes('from = "/'+slug+'"\n  to = "/'+slug+'.html"\n  status = 200'));
     const page=read(slug+'.html');
     assert.doesNotMatch(page,/<(?:script|form|iframe)\b/i);
+    assert(page.includes('<strong>CyberLead AI</strong><span>cyberleadai.com</span>'));
     assert(page.includes('mailto:info@cyberleadai.com'));
     for (const entry of ['index.html','auditor/index.html','privacy.html','terms.html']) {
       assert(read(entry).includes('href="/'+slug+'"'),entry);

@@ -298,6 +298,9 @@ dialog h2 { margin-bottom: 10px; font-size: 22px }
 .legal-intro { grid-column: 1 / -1; padding-bottom: 24px; border-bottom: var(--border) }
 .legal h1 { margin: 9px 0; font-size: clamp(32px, 5vw, 46px); letter-spacing: -.045em }
 .legal .eyebrow { color: var(--muted) }
+.legal-contact { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 14px 0 6px; font-size: 13px; color: var(--light) }
+.legal-contact strong { color: var(--fg); font-weight: 600 }
+.legal-contact span { font-family: var(--mono); font-size: 12px }
 .legal-index { position: sticky; top: 24px }
 .legal-index ol { margin: 12px 0 0; list-style: none; padding: 0 }
 .legal-index a { display: flex; padding: 8px 0; color: var(--light); font-size: 13px; align-items: baseline }
