@@ -42,8 +42,12 @@ function showCopyReport() {
 
 function currentReadiness() {
   const extra = ['dry-template','snippet-subject'].map(id=>byId(id).value.trim()).filter(Boolean);
-  const flagged = extra.some(text=>SpamShield.analyzeCopy(text.replace(/{{\s*[\w. -]+\s*}}/g,'sample')).score > 0);
-  return Shield.readiness(state.rows, flagged ? null : copyReport, exportsPaused() || campaignHeld());
+  const needsRender = extra.some(text=>/{{|}}/.test(text));
+  const flagged = needsRender ? !dryResults?.clean : extra.some(text=>SpamShield.analyzeCopy(text).score > 0);
+  const sender = byId('dns-domain').value.trim();
+  const dns = globalThis.lastSendingAudit;
+  const senderHold = sender && (dns?.host !== Audit.domain(sender) || dns?.verdict !== 'ok');
+  return Shield.readiness(state.rows, flagged ? null : copyReport, exportsPaused() || campaignHeld() || senderHold);
 }
 
 function updateDiagnostics() {
@@ -57,6 +61,7 @@ function updateDiagnostics() {
   result.checks.push({ label: 'Observed bounce rate below 2%', pass: observedBounce() !== null && !campaignHeld() });
   const metric = currentReadiness();
   result.checks.push(
+    { label: 'Mailbox evidence for every Ready row', pass: metric.ready > 0 && metric.verified === metric.ready },
     { label: 'Live MX confirmed for every Ready row', pass: metric.ready > 0 && metric.checked === metric.ready },
     { label: 'No copy or opener risk triggers', pass: metric.cleanCopy }
   );
@@ -65,7 +70,7 @@ function updateDiagnostics() {
   byId('readiness').title = format(metric.ready) + ' Ready / ' + format(state.rows.length) +
     ' imported · ' + format(metric.checked) + ' live MX checks passed · ' +
     (metric.cleanCopy ? 'clean copy' : 'copy missing or flagged') +
-    '. Weights per Ready row: 60% hygiene, 25% live MX, 15% clean copy. Export holds reset the score.';
+    '. Each Ready row earns 45 points for hygiene, 15 for verification, 25 for live MX and 15 for clean copy. Export holds or a pending or failed sender check reset the score.';
   byId('agency-score').textContent = (state.rows.length ? metric.score : '—') + ' / 100';
   result.approved = result.checks.every(check => check.pass);
   pilotApproved = result.approved;
@@ -104,9 +109,7 @@ function changedCopy() {
   updateDiagnostics();
 }
 copyInput.addEventListener('input', changedCopy);
-for (const id of ['dry-template','snippet-subject']) {
-  byId(id).addEventListener('input',()=>{ resetSeeds(); updateDiagnostics(); });
-}
+byId('dry-template').addEventListener('input',()=>{ resetSeeds(); updateDiagnostics(); });
 byId('shield-sample').addEventListener('click', () => {
   copyInput.value = 'Hi Riley,\n\nQuick question: would you be open to a quick chat? We can offer a free audit and guarantee a 100% improvement.\n\nThanks,\nAlex';
   changedCopy();
@@ -128,6 +131,8 @@ for (const input of seedInputs) input.addEventListener('change', () => {
 });
 byId('dns-domain').addEventListener('input', () => {
   globalThis.lastSendingAudit = null;
+  byId('dns-results').replaceChildren();
+  status('dns-status','');
   globalThis.renderThreat?.();
   resetSeeds();
   updateDiagnostics();
@@ -305,7 +310,7 @@ function clientReport() {
     ' · Pre-Flight Report</title><style>body{font:16px/1.5 system-ui;color:#241d17;max-width:760px;margin:40px auto;padding:0 20px}h1{line-height:1.1}h2{margin-top:2rem}header{border-bottom:2px solid #ba670b;padding-bottom:16px}img{max-width:170px;max-height:68px;object-fit:contain}strong{font-size:2rem}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e9ded1;text-align:left;padding:8px}th{font-weight:500}tr{break-inside:avoid}@media print{body{margin:0;padding:0}}</style><header>' +
     (agencyLogo ? '<img src="' + escape(agencyLogo) + '" alt="Agency logo">' : '') + '<p>' + name +
     '</p><h1>Pre-Flight Report</h1><p>' + escape(new Date().toLocaleDateString('en-US')) + '</p></header><main><h2>Audit readiness</h2><p><strong>' +
-    score + '%</strong> · Each Ready row contributes 60 points for hygiene, 25 for live MX and 15 for clean copy. Total divided by all rows. Export holds reset the score.</p><table>' + summary + '</table><h2>Review and exclusion reasons</h2>' +
+    score + '%</strong> · Each Ready row earns 45 points for hygiene, 15 for verification, 25 for live MX and 15 for clean copy. Total divided by all rows. Export holds or a pending or failed sender check reset the score.</p><table>' + summary + '</table><h2>Review and exclusion reasons</h2>' +
     (reasons ? '<table>' + reasons + '</table>' : '<p>No review or exclusion reasons were recorded.</p>') +
     '<h2>Clay model</h2><p>' + escape(byId('estimate').textContent) + '</p><p>' + escape(byId('roi-result').textContent) + '</p></main></html>';
 }

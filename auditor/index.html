@@ -160,7 +160,7 @@
           </section>
           <section class="audit-panel" aria-labelledby="dry-title">
             <div class="panel-heading"><h3 id="dry-title">Campaign Dry Run</h3><p>Preview actual Ready rows with your template. Use {{firstName|there}} for a fallback. Missing values and empty fallbacks are flagged.</p></div>
-            <label class="field-label" for="dry-template">Email template</label><textarea id="dry-template" rows="5" maxlength="10000" placeholder="Hi {{first_name}},&#10;&#10;{{opener}}"></textarea>
+            <label class="field-label" for="dry-template">Email template</label><textarea id="dry-template" rows="5" maxlength="10000" placeholder="Hi {{first_name}},&#10;&#10;{{opener}}"></textarea><p class="fine">Run the dry run to check variables in the subject and body before launch approval.</p>
             <div class="inline-actions"><button id="run-dry" class="button secondary" type="button">Run on Ready rows</button><button id="dry-prev" class="button secondary" type="button" disabled>Previous example</button><button id="dry-next" class="button secondary" type="button" disabled>Next example</button></div>
             <p id="dry-status" class="status" role="status" hidden></p>
             <p id="dry-detail" class="fine" hidden></p><pre id="dry-output" class="dry-output" hidden></pre>
@@ -247,7 +247,7 @@
         <button class="impact" type="button" aria-haspopup="dialog"><strong>Impact &amp; Math</strong><span>Load a list for estimates</span></button>
         <div class="diagnostic-layout">
           <div class="workspace tool-card">
-            <div class="panel-heading"><h2 id="dns-title">Domain Deliverability Check</h2><p>Inspect the public MX, SPF and DMARC records for your sending domain. This check sends the domain to Cloudflare DNS.</p></div>
+            <div class="panel-heading"><h2 id="dns-title">Domain Deliverability Check</h2><p>Inspect the public MX, SPF and DMARC records for your sending domain. Cloudflare DNS receives the domain and any static SPF dependencies. The check counts nested includes and redirects against a shared limit of 10.</p></div>
             <form id="dns-form"><label class="field-label" for="dns-domain">Sending domain</label><div class="inline-actions"><input id="dns-domain" required maxlength="253" placeholder="example.com"><button id="check-dns" class="button secondary" type="submit">Check DNS records</button></div></form>
             <dl class="dns-results" id="dns-results" aria-live="polite"></dl>
             <p id="dns-status" class="status" role="status" hidden></p>
@@ -316,7 +316,7 @@
         </section>
         <section class="workspace tool-card">
           <div class="tool-title"><h3>White-Label Pre-Flight Report</h3><output id="agency-score" class="score-pill">— / 100</output></div>
-          <p class="fine">Ready rows earn 60 points each, plus 25 for live MX and 15 for clean copy. The score averages all imported rows. An export hold resets it to zero. The report contains counts and reasons without contact details.</p>
+          <p class="fine">Ready rows earn 45 points each, plus 15 for verification, 25 for live MX and 15 for clean copy. The score averages all imported rows. An export hold or a pending or failed sender check resets it to zero. The report contains counts and reasons without contact details.</p>
           <div class="workspace-fields"><label>Agency name<input id="agency-brand" maxlength="80" placeholder="Your agency"></label><label>Agency logo<input id="agency-logo" type="file" accept="image/png,image/jpeg,image/webp"></label></div>
           <div class="inline-actions"><button id="report-download" type="button" class="button secondary" disabled>Download White-Label Audit Report</button><button id="report-print" type="button" class="button secondary" disabled>Print / Save PDF</button></div>
           <p class="fine" id="report-status" role="status"></p>

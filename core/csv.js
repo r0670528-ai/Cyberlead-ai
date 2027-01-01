@@ -28,6 +28,10 @@ const OfflineCSV = (() => {
         else if (text[i + 1] === '"') { value += '"'; i++; }
         else { quoted = false; closed = true; }
       } else if (char === delimiter) {
+        if (row.length >= 2047) {
+          errors.push({code:'TooManyColumns', message:'CSV has more than 2,048 columns. Split the file and retry.'});
+          return {data:[],errors};
+        }
         emitField();
       } else if (char === '\n' || char === '\r') {
         if (char === '\r' && text[i + 1] === '\n') i++;
@@ -67,7 +71,10 @@ const OfflineCSV = (() => {
       input.text().then((text) => parse(text, options)).catch(options.error);
       return;
     }
-    const result = read(input, options.delimiter || detect(input), options.preview, options.skipEmptyLines);
+    // File.text() replaces undecodable UTF-8 bytes. Do not silently lose characters in consent columns.
+    const result = /[\u0000\uFFFD]/.test(input)
+      ? {data:[], errors:[{code:'InvalidEncoding', message:'Check the file encoding. Save a clean UTF-8 CSV and retry.'}]}
+      : read(input, options.delimiter || detect(input), options.preview, options.skipEmptyLines);
     options.complete?.(result);
     return result;
   }

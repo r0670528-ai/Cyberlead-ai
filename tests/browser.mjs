@@ -82,7 +82,7 @@ try {
     const [download]=await Promise.all([p.waitForEvent('download'),click(selector)]);
     return readFileSync(await download.path(),'utf8');
   };
-  for (const [width,height] of [[390,844],[1280,720],[1440,900]]) {
+  for (const [width,height] of [[320,640],[360,740],[390,844],[768,1024],[1280,720],[1440,900]]) {
     await p.setViewportSize({width,height});
     for (const path of ['/privacy','/terms','/','/auditor/']) {
       await p.goto(root+path);
@@ -102,21 +102,38 @@ try {
       } else if(path==='/') {
         for (const slug of ['/privacy','/terms']) assert.equal(await el('footer a[href="'+slug+'"]').count(),1);
         assert.equal(await el('meta[name=robots][content*=noindex]').count(),0);
-        if (width === 390) {
+        if (width <= 390) {
           await p.waitForFunction(()=>!document.querySelector('[data-turn]').disabled);
-          for (const offset of [0,64,140]) {
+          const base = width===390 ? 0 : await el('.controls').evaluate(e=>{
+            const rect=e.getBoundingClientRect();
+            return Math.max(0,rect.bottom+scrollY-innerHeight+132);
+          });
+          for (const offset of [base,base+64,base+140]) {
             await p.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),offset);
             await p.waitForTimeout(200); // allow the collision-aware pause toggle to settle
             const covered = await p.evaluate(()=>[...document.querySelectorAll('.controls button,[data-motion]')].filter(el=>{
               const {left,top,width,height}=el.getBoundingClientRect();
               return [0.12,0.5,0.88].some(x=>!el.contains(document.elementFromPoint(left+width*x,top+height/2)));
             }).map(el=>el.textContent));
-            assert.deepEqual(covered,[], 'Ember controls covered at scroll '+offset+': '+covered.join(', '));
+            assert.deepEqual(covered,[], 'Ember controls covered at '+width+' scroll '+offset+': '+covered.join(', '));
           }
+          await click('[data-motion]');
+          assert.equal(await el('[data-motion]').getAttribute('aria-pressed'),'false');
+          await click('[data-motion]');
+          assert.equal(await el('[data-motion]').getAttribute('aria-pressed'),'true');
+          await click('[data-turn="-1"]');
+          await click('[data-turn="1"]');
+          if (process.env.CYBERLEAD_SCREEN_DIR) await p.screenshot({path:process.env.CYBERLEAD_SCREEN_DIR+'/ember-qa-'+width+'.png'});
         }
       }
       else {
         await p.waitForFunction(()=>document.title.startsWith('CSV Hygiene'));
+        if (width<=390) {
+          await click('#ember-companion');
+          assert.equal(await el('#ember-companion').getAttribute('aria-pressed'),'true');
+          await click('#ember-companion');
+          assert.equal(await el('#ember-companion').getAttribute('aria-pressed'),'false');
+        }
         await click('#sample');
         await waitText('#segment-count','12 Ready');
         assert.equal(await el('#local-json').isDisabled(),false);
@@ -134,7 +151,7 @@ try {
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width+' '+path);
     }
   }
-  console.log('Four routes, three viewports, legal navigation, sample, no overflow. HUD fixture enabled:',Boolean(hud));
+  console.log('Four routes, six viewports, mobile Ember controls, legal navigation, sample, no overflow. HUD fixture enabled:',Boolean(hud));
   const order=await context.newPage();
   await order.goto(root+await el('#plan-actions a').getAttribute('href'));
   await order.locator('#order[open]').waitFor();
@@ -153,6 +170,13 @@ try {
     await click('#verify-mx');
     await waitText('#mx-status','domains checked');
   };
+  // Inert markup stays literal in the preview and an unsupported URI gets no anchor.
+  const markup='<b data-test="csv">Team</b>';
+  await load(CSV.unparse([['Email','First Name','Company','Email Status','Opener','source_url'],
+    ['person@team.example','Chris',markup,'valid','See '+markup,'data:text/plain,test']]),'1');
+  assert((await text('#table-body')).includes(markup));
+  assert.equal(await el('#table-body [data-test],#table-body a').count(),0);
+  assert.equal(await text('#segment-count'),'0 Ready · 1 Manual Review · 0 Excluded');
   await load(batch(1).replace(',valid',',unknown'),'1');
   await verifyMX();
   await waitText('#segment-count','1 Manual Review');
@@ -168,11 +192,29 @@ try {
   await waitText('#readiness-value','85%');
   await el('#dry-template').fill('');
   await waitText('#readiness-value','100%');
+  for (const [template,score] of [['Hi {{missing_field}}','85%'],['Hi {{first_name}}','100%']]) {
+    await el('#dry-template').fill(template);
+    await waitText('#readiness-value','85%');
+    await click('#run-dry');
+    await waitText('#dry-status','1 previews');
+    await waitText('#readiness-value',score);
+  }
+  await el('#dry-template').fill('');
+  await open('diagnostics');
+  await el('#dns-domain').fill('sender.example');
+  await waitText('#readiness-value','0%');
+  await click('#check-dns');
+  await waitText('#dns-status','DNS results for sender.example');
+  assert.equal(await text('#readiness-value'),'0%');
+  await el('#dns-domain').fill('');
+  assert.equal(await el('#dns-results dt').count(),0);
+  await open('signal');
   await el('#shield-copy').fill('Free discount, buy now!');
   await waitText('#readiness-value','85%');
   await el('#shield-copy').fill('');
   await p.unroute(resolver);
-  assert.deepEqual(lookedUp,[['co0.example','MX'],['co0.example','MX']]);
+  assert.deepEqual(lookedUp.sort(),[['co0.example','MX'],['co0.example','MX'],
+    ['sender.example','MX'],['sender.example','TXT'],['_dmarc.sender.example','TXT']].sort());
   console.log('Manual Review live MX eligibility and changing Launch Readiness passed');
   await load(batch(500),'500');
   const campaign='[data-export="instantly"]';

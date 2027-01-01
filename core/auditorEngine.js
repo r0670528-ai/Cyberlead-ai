@@ -1,5 +1,5 @@
 import { baseKeys, platformHeaders, buildExport, checkedCSV, detectSchema, companyOnlyRows } from './platformAdapter.js';
-import { assessContact, personalProfile, cleanText, importedMX, validFallback, safetyColumns, verificationSignals, matchesSuppression, rules as policy } from './complianceShield.js';
+import { assessContact, personalProfile, cleanText, importedMX, validMX, validFallback, safetyColumns, verificationSignals, matchesSuppression, rules as policy } from './complianceShield.js';
 import { analyzeCopy, copyIssues } from './spamShield.js';
 export { detectSchema, baseKeys, platformHeaders, buildExport, checkedCSV };
 import { CSV } from './csv.js';
@@ -45,7 +45,7 @@ const Audit = (() => {
   const disposable = new Set(policy.blockedDomains);
   const typo = /(?:^|\.)(?:gmial|gmai|gmal|yaho|outlok|hotmial)\.[a-z.]+$|\.con$/i;
   const keyOf = (value) => value.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const addressHeader = /^(?:work|business|primary|secondary|second|alternate|alternative|other)?email(?:address)?\d*(?:address|secondary)?$/;
+  const addressHeader = /^(?:work|business|primary|secondary|second|alternate|alternative|other|additional|extra|personal|private|backup)?emails?(?:address(?:es)?)?\d*(?:address|secondary|alternate|personal|other)?$/;
   const guardedDomain = (host) => typo.test(host) || host.split('.').some((_, index, parts) => disposable.has(parts.slice(index).join('.')));
 
   function detect(headers) {
@@ -77,11 +77,18 @@ const Audit = (() => {
     mapping[key] = index;
     if (index < 0) return;
     if (key === 'website') mapping.safety.websites.add(index);
+    if (key === 'email' && !mapping.safety.addresses.includes(index)) mapping.safety.addresses.push(index);
+    if (key === 'catchAll' && !mapping.safety.catchAll.includes(index)) mapping.safety.catchAll.push(index);
+    // Keep an extra manual verdict as a veto, never turn descriptive fields into verification proof.
+    if (key === 'verification' && !mapping.safety.statuses.includes(index) &&
+        !mapping.safety.subscriptions.includes(index) && !mapping.safety.consentFlags.includes(index) &&
+        !mapping.safety.domainStatus.has(index)) mapping.safety.statuses.push(index);
     if (['id','linkedin','verifiedAt','domainStatus','mxHost'].includes(key)) mapping.safety[key].add(index);
   }
 
   function domain(value) {
-    if (!value || /\s/.test(value)) return '';
+    if (typeof value !== 'string' || !value || /[\s\\\p{Cc}]/u.test(value) ||
+        /^https?:(?!\/\/[^/])/i.test(value) || /^\/(?!\/[^/])/.test(value)) return '';
     try {
       const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[^/:]+:\d/.test(value) ? value : 'https://' + value.replace(/^\/\//, ''));
       const host = url.hostname.replace(/^www\./, '').replace(/\.$/, '');
@@ -96,6 +103,12 @@ const Audit = (() => {
     const [local, host, extra] = value.split('@');
     return value.length <= 254 && extra === undefined && host && domain(host) === host.replace(/^www\./, '') &&
       local.length <= 64 && /^[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_\x60{|}~-]+)*$/i.test(local);
+  }
+
+  // A CRM may store a list or "Display Name <address>" in one cell.
+  // Never infer a verified mailbox from such a cell, only collect vetoes.
+  function mailboxList(cell) {
+    return cell.toLowerCase().split(/[\s,;|<>"()[\]]+/).filter(validEmail);
   }
 
   function cleanCompany(value) {
@@ -191,8 +204,7 @@ const Audit = (() => {
       let alternateEmails, alternateDomains;
       for (const i of mapping.safety?.addresses ?? []) {
         if (i === mapping.email || !cells[i]) continue;
-        for (const value of cells[i].toLowerCase().split(/[\s,;|]+/)) {
-          if (!validEmail(value)) continue;
+        for (const value of mailboxList(cells[i])) {
           (alternateEmails ??= []).push(value);
           const host = value.split('@')[1];
           if (!free.has(host) && !guardedDomain(host)) (alternateDomains ??= []).push(host);
@@ -229,6 +241,7 @@ const Audit = (() => {
         row.catchAllConfirmed = Boolean(hash && row.verified && rules.confirmedCatchAll?.has(hash));
         if (!row.catchAllConfirmed) row.reasons.push('Previously exported Catch-All · manual confirmation required');
       }
+      if (raw.website && !parsedWebsite) row.reasons.push('Invalid company website');
       if (row.role) row.reasons.push('Role-based mailbox');
       if (signals.review) row.reasons.push(signals.review);
       if (row.catchAll) row.reasons.push('Reported catch-all domain');
@@ -249,7 +262,7 @@ const Audit = (() => {
       row.evidence = evidenceIssues(data, analysis);
       row.reasons.push(...row.evidence);
       if (mx?.status === 'missing') row.reasons.push('No explicit MX records');
-      if (mx && mx.status !== 'missing' && (mx.status !== 'found' || !mx.hosts?.length)) row.reasons.push('MX lookup unverified');
+      if (mx && mx.status !== 'missing' && !validMX(mx)) row.reasons.push('MX lookup unverified');
       if (row.reasons.length) row.status = 'Manual Review';
       row.dedupDomain = websiteDomain || emailDomain.replace(/^www\./, '');
       return row;
@@ -314,10 +327,9 @@ const Audit = (() => {
       for (const row of rows) {
         if (row.index && row.index%4096===0) yield rows.length;
         if (!optedOut.has(root(row.index))) continue;
-        for (const i of mapping.safety?.addresses ?? []) {
-          if (i === mapping.email) continue;
-          const alternate = records[row.index][i]?.trim().toLowerCase();
-          if (alternate && validEmail(alternate)) alternateVeto.add(alternate);
+        for (const value of row.alternateEmails ?? []) alternateVeto.add(value);
+        if (!row.emailDomain && row.data.email) {
+          for (const value of mailboxList(row.data.email)) alternateVeto.add(value);
         }
       }
     }
@@ -448,9 +460,9 @@ export function readSuppression(text, filename) {
     if (parsed.errors.length) throw Error(parsed.errors[0].message);
     const [headers = [], ...records] = parsed.data;
     if (records.some(row => row.length !== headers.length)) throw Error('Mismatched suppression columns.');
+    const {addresses,websites} = Audit.detect(headers).safety;
     const columns = headers.flatMap((name, i) => {
-      const { email, website } = Audit.detect([name]);
-      return email === 0 || website === 0 || /^(blocked|suppression)(domain|email)$/.test(Audit.keyOf(name)) ? [i] : [];
+      return addresses.includes(i) || websites.has(i) || /^(blocked|suppression)(domain|email)$/.test(Audit.keyOf(name)) ? [i] : [];
     });
     values = columns.length ? records.flatMap(row => columns.map(i => row[i])) : parsed.data.flat();
   }

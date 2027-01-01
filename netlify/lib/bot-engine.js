@@ -113,7 +113,7 @@ async function dnsReport(arg) {
     icon(mx.status)+' MX · '+(mx.nullMx?'Null MX':mx.providers?.map(p=>p==='custom'?'Other / gateway':p).join(', ')||mx.status),
     icon(spf.status)+' SPF · '+spfText,
     (published.length?'✅':'⚠️')+' DKIM · '+keys,
-    icon(dmarc.status)+' DMARC · '+(dmarc.multiple?'Multiple records':policy)+(dmarc.strict?' (strict)':' (strict enforcement unconfirmed)')+(dmarc.issue?' · '+dmarc.issue:''),
+    icon(dmarc.status)+' DMARC · '+(dmarc.multiple?'Multiple records':policy)+(dmarc.strict && !dmarc.issue?' (strict)':' (strict enforcement unconfirmed)')+(dmarc.issue?' · '+dmarc.issue:''),
     verdict==='ok'?'DNS baseline passed. Verify signing and alignment in a test message.':'Review DNS before launch. For custom DKIM, run /dns domain selector.',
   ].join('\n');
 }

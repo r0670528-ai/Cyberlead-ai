@@ -1,5 +1,5 @@
 import rules from './rules/complianceRules.json' with { type: 'json' };
-import { mxResult } from './dns.js';
+import { mxResult, isMailHost } from './dns.js';
 export { rules };
 
 const risk = rules.riskPercent;
@@ -43,25 +43,31 @@ export function mxCandidate(row) {
     !row.consentBlocked && !row.signals?.blocked);
 }
 
+export function validMX(mx) {
+  return mx?.status === 'found' && Array.isArray(mx.hosts) && mx.hosts.length > 0 &&
+    mx.hosts.every(isMailHost);
+}
+
 // Coverage is based on the entire import, not just the selected export segment.
 // Imported MX labels are routing hints, not successful live DNS checks.
 export function readiness(rows, copy, held = false) {
-  let ready = 0, checked = 0;
+  let ready = 0, checked = 0, verified = 0;
   let cleanCopy = Boolean(copy?.words && copy.words < 90 && copy.score === 0 && !copy.issues?.length);
   for (const row of rows) {
-    if (row.status !== 'Ready' || row.auditedStatus !== 'Ready' || row.quarantine) continue;
+    if (!safeCampaignRow(row)) continue;
     ready++;
-    if (row.mx?.status === 'found' && !row.mx.imported && row.mx.hosts?.length) checked++;
+    if (row.verified) verified++;
+    if (row.mx && !row.mx.imported) checked++;
     if (row.spamRisk > 0) cleanCopy = false;
   }
-  const points = (cleanCopy ? 75 : 60) * ready + 25 * checked;
+  const points = (cleanCopy ? 60 : 45) * ready + 15 * verified + 25 * checked;
   const score = held || !rows.length ? 0 : Math.floor(points / rows.length);
-  return { ready, checked, cleanCopy, score };
+  return { ready, checked, verified, cleanCopy, score };
 }
 
 // Inspect every source column. Changing the visible mapping cannot erase a veto.
 const normalize = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g, '');
-const vendors = /(?:prospeo|apollo(?:io)?|zerobounce|neverbounce|hunter(?:io)?|snov(?:io)?|millionverifier|reoon|kickbox|(?:use)?bouncer(?=$|email|status|result|verification)|debounce(?:io)?|clearout|briteverify|emaillistverify|^zb)/g;
+const vendors = /(?:hubspot|salesforce|mailchimp|pipedrive|prospeo|apollo(?:io)?|zerobounce|neverbounce|hunter(?:io)?|snov(?:io)?|millionverifier|reoon|kickbox|(?:use)?bouncer(?=$|email|status|result|verification)|debounce(?:io)?|clearout|briteverify|emaillistverify|^zb)/g;
 const negative = new Set(['invalid','undeliverable','hardbounce','hardbounced','bounced','mailboxnotfound',
   'donotmail','donotcontact','donotemail','dnc','dne','spamtrap','abuse','disposable','unsubscribed','unsubscribe',
   'optout','optedout','suppressed','complained','blocked','blacklisted','invalidemail','spamcomplaint',
@@ -124,7 +130,7 @@ function riskLabels(value) {
 
 // Columns outside the known schemas can still carry a denial. A complete label
 // excludes the contact. A denial inside longer text only requires review.
-const denialHint = /unsub|opt|not|n[’']t|dnc|dne|suppres|invalid|undeliver|bounce|spam|abuse|complain|block|blacklist|dispos|mailbox|role|withdrawn|revoked|отпис|не\s/i;
+const denialHint = /stop|remov|unsub|opt|not|n[’']t|dnc|dne|suppres|invalid|undeliver|bounce|spam|abuse|complain|block|blacklist|dispos|mailbox|role|withdrawn|revoked|отпис|не\s/i;
 const denialPhrase = /unsubscrib|\bopt(?:ed|ing)?[\s_-]*out\b|\b(?:do[\s_-]*not|don[’']?t)[\s_-]*(?:contact|e?-?mail)|отпис|не\s+(?:писать|беспокоить|связываться)/iu;
 const unscanned = /phone|mobile|sms|call|whatsapp|url|link|website|domain|name|company|title|address|city|country|street|opener|icebreaker|personali[sz]|firstline|openingline|subject|snippet|template|message|body|keyword|technolog|industry/;
 const identity = new Set(['email','emails','first','last','surname','account','organization','employer','position','role','headline','id']);
@@ -136,6 +142,7 @@ function strayDenial(value) {
     const token = part.replaceAll(' ','');
     if (!token || denied(part) || clearLabel.test(token)) continue;
     if (negative.has(token)) return { veto:token };
+    if (/^(?:stop|stopsending|removeme|stopemailingme)$/.test(token)) return { veto:'unsubscribed' };
     if (withdrawn.has(token) || /^(?:отписан[аоы]?|отписал(?:ся|ась|ись)|отписка|неписать|несвязываться)$/u.test(token)) return { veto:'unsubscribed' };
     if (denialPhrase.test(raw)) review = true;
   }
@@ -147,13 +154,15 @@ function strayDenial(value) {
 const assertion = /^(?:able|quality|valid|validemail|verified|deliverable|emailable|contactable|mailable|sendable|safetosend|reachable)$/;
 
 // CRM scope words around a consent field do not change its meaning.
-const scope = /^(?:contact|person|lead|prospect|user|primary|work|business|email\d*|is|has|have|globally|global|marketing|sales|newsletter|gdpr)+/;
+const scope = /^(?:contact|person|lead|prospect|user|customer|recipient|subscriber|client|crm|primary|work|business|emails?\d*|is|has|have|globally|global|marketing|sales|newsletter|gdpr)+/;
 function consentKind(flag, header) {
   if (/отпис|не\s+(?:писать|беспокоить|контактировать|связываться)/i.test(header)) return 'out';
   const core = flag.replace(scope, '');
   // Links appear on every row, and phone or SMS preferences are not email consent.
   if (/(?:url|link|token|page|count|rate)s?$|sms|phone|call|whatsapp/.test(core)) return '';
-  if (/^(?:unsubscrib|optedout|optout|donot|dont|noemail|suppres|blacklist|blocklist|removefrom|stopemail)/.test(core)) return 'out';
+  if (/^(?:unsubscrib|optedout|optout|donot|dont|noemail|nocontact|notsubscribed|suppres|blacklist|blocklist|denylist|removefrom|stopsending|stopemail)/.test(core)) return 'out';
+  if (/^(?:exclud(?:e|ed)from|blockedfrom)(?:all)?(?:marketing)?emails?/.test(core)) return 'out';
+  if (/(?:optout|optedout|unsubscribed?|donotcontact|donotemail|donotmail)$/.test(core)) return 'out';
   if (/^(?:date|time|when)(?:unsub|optout|optedout)/.test(core)) return 'out';
   if (/^accepts?(?:email)?marketing(?:emails?)?$/.test(core) || /^(?:newsletters?|marketingemails?|emailmarketing|(?:email|marketing)preferences?)$/.test(header.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g,''))) return 'in';
   if (/^(?:dnc|dne|unsub)(?:bed|status|flag|list|reason|date|time|at|on)?$/.test(core)) return 'out';
@@ -177,26 +186,26 @@ function catchAllVerdict(value) {
 // A provider may append a qualifier to "valid". Only match a complete label.
 function reportsCatchAll(value) {
   if (!value) return false;
-  const text = String(value).normalize('NFKC').toLowerCase();
+  const text = String(value).normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\uFEFF]/gu,'');
   if (!text.includes('catch') && !text.includes('accept')) return false;
-  const labels = text.replace(/\b(?:no|not|non)[\s_.-]*(?:catch|accept)[\s_.-]*all\b|(?:catch|accept)[\s_.-]*all\s*[:=]\s*(?:false|no|0)\b/g,'');
-  return /(?:^|[^a-z0-9])(?:catch|accept)[\s_.-]*all(?:[\s_-]*domain)?(?=$|[^a-z0-9])/.test(labels);
+  const labels = text.replace(/\b(?:no|not|non)[\s_.-]*(?:catch|accepts?)[\s_.=-]*all\b|(?:catch|accepts?)[\s_.=-]*all\s*[:=]\s*(?:false|no|0)\b/g,'');
+  return /(?:^|[^a-z0-9])(?:catch|accepts?)[\s_.=-]*all(?:[\s_-]*domain)?(?=$|[^a-z0-9])/.test(labels);
 }
 
 // Numbered evidence belongs to a mailbox, never to the entire row.
 function mailboxSlot(key) {
-  if (/^(secondary|alternate|alternative|other|second)email|^email(?:status)?secondary/.test(key)) return 2;
+  if (/^(secondary|alternate|alternative|other|second|additional|extra|personal|private|backup)email|^email(?:status)?(?:secondary|alternate|other|personal)/.test(key)) return 2;
   return Number(key.match(/email(?:address)?(\d+)/)?.[1] ?? key.match(/(\d+)$/)?.[1] ?? 1);
 }
 
 export function safetyColumns(headers) {
-  const result = { statuses: [], flags: [], consentFlags: [], subscriptions: [], requiredSubscription: new Set(), catchAll: [], mailboxCatchAll: new Set(), review: [], complaints: [],
+  const result = { statuses: [], risks: [], flags: [], consentFlags: [], subscriptions: [], requiredSubscription: new Set(), catchAll: [], mailboxCatchAll: new Set(), review: [], complaints: [],
     leadStatuses: [], labels: [], bounceDates: [], bounceFlags: [], statusChecks: [], assertions: [], vetoAssertions: new Set(), unclassified: [], slots: [], addresses: [], generic: [] };
   headers.forEach((header, i) => {
     const full = normalize(header);
     const source = full.replace(vendors, '');
     result.slots[i] = mailboxSlot(source);
-    const key = source.replace(/\d+$/, '').replace(/^(?:secondary|alternate|alternative|other|second)(?=email)/,'')
+    const key = source.replace(/\d+$/, '').replace(/^(?:secondary|alternate|alternative|other|second|additional|extra|personal|private|backup)(?=email)/,'')
       .replace(/email(?:address|secondary)/,'email').replace(/^emailstatussecondary$/,'emailstatus');
     const flag = key.replace(/^(?:contact|email\d*|person|is)+/, '');
     if (key === 'status' && full === key) result.generic.push(i);
@@ -232,8 +241,10 @@ export function safetyColumns(headers) {
     }
     else if (consent === 'out' || /^unsubscribed?reason$/.test(flag) || /^(?:unsubscribed?|optedout|optout)(?:at|date)$/.test(flag) ||
       (negative.has(flag) && consentVeto.test(flag))) result.consentFlags.push(i);
+    else if (/^(?:is|has|work|primary|contact|email|address|domain|mailbox|delivery|deliverability|verification)*(?:risk|risky)(?:email|level|score|rating|flag|type|address)?$/.test(key)) result.risks.push(i);
+    else if (/^(?:is|has|email|address|mailbox)*(?:disposable|spamtrap|rolebased|abuse|invalid)(?:emails?|address|domain|mailbox|flag|detected)$/.test(key)) result.flags.push(i);
     else if (negative.has(key) || negative.has(flag) || /^isrole(?:email|address|mailbox)?$/.test(source)) result.flags.push(i);
-    else if (knownCatchAll || /^(?:primary|work|business|email\d*|domain|mx|smtp|server|is|has)*(?:catch|accepts?)all(?:domain|email|mailbox|address)?(?:status|result|check|flag|detected)?$/.test(flag)) {
+    else if (knownCatchAll || /^(?:primary|work|business|email\d*|domain|mx|smtp|server|is|has)*(?:catch|accepts?)all(?:domains?|emails?|mailbox|address)?(?:status|result|check|flag|detected|risk|score|rating|indicator)?$/.test(flag)) {
       result.catchAll.push(i);
       if (!knownCatchAll && source.includes('email')) result.mailboxCatchAll.add(i);
     }
@@ -247,7 +258,7 @@ export function safetyColumns(headers) {
     else if (/^(?:(?:work|business|primary|person|contact|personal)?email\d*)?(?:status|substatus|result|validity|verification|validation|deliverability|verificationstatus|validationstatus|verificationresult|validationresult|deliverabilitystatus)$/.test(key) ||
       (full !== key && key === '')) result.statuses.push(i);
     else if (!/^(?:phone|sms|call|whatsapp)/.test(key) &&
-        (/(?:status|(?:verification|validation|validity|subscription|deliverability)(?:state|result|outcome|flag)?|optinstate|consentstate)$/.test(key) ||
+        (/(?:status|(?:verification|validation|validity|subscription|deliverability)(?:state|result|outcome|flag|type)?|optinstate|consentstate)$/.test(key) ||
          /\b(?:status|subscription|validation)\b/i.test(header) && !/(?:at|date|on|time|timestamp|url|link)$/.test(key))) {
       result.statusChecks.push(i);
     }
@@ -307,6 +318,7 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   for (const i of columns?.statusChecks ?? []) {
     if (columns.domainStatus?.has(i)) continue;
     const text = statusText(cells[i]);
+    if (reportsCatchAll(text)) catchAll = true;
     const veto = labelVeto(text);
     if (veto) applyVeto(veto);
     else if (!permittedStatus.has(text)) review = 'Unrecognized source status';
@@ -360,12 +372,32 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
     else if (no.has(token) && columns.vetoAssertions.has(i)) applyVeto('invalid');
     else review = 'Risky or unconfirmed email status';
   }
+  for (const i of columns?.risks ?? []) {
+    const value = statusText(cells[i]);
+    if (no.has(value) || /^(?:low|safe|no risk|not risky|0(?:\.0+)?%?)$/.test(value)) continue;
+    const veto = labelVeto(value);
+    if (veto) applyVeto(veto);
+    else if (reportsCatchAll(value)) catchAll = true;
+    else review = 'Unconfirmed email risk';
+  }
+  // Labels cannot prove delivery. Explicit risks still apply alongside a
+  // verified mailbox, even when the column has no visible field mapping.
+  function inspectLabel(text) {
+    if (!text) return;
+    if (reportsCatchAll(text)) catchAll = true;
+    if (/\b(?:risky|high[\s_-]*risk|unverified|unverifiable)\b/i.test(text)) review = 'Source reports mailbox risk';
+    if (/\b(?:not[\s_-]*subscribed|consent[\s_-]*(?:withdrawn|revoked)|dne)\b/i.test(text)) optedOut = true;
+  }
   for (const i of columns?.unclassified ?? []) {
+    inspectLabel(cells[i]);
     const found = strayDenial(cells[i]);
     if (found?.veto) applyVeto(found.veto);
     else if (found) review = 'Possible opt-out in an unmapped column';
   }
-  for (const i of columns?.labels ?? []) applyVeto(labelVeto(cells[i]));
+  for (const i of columns?.labels ?? []) {
+    inspectLabel(cells[i]);
+    applyVeto(labelVeto(cells[i]));
+  }
   function readCatchAll(value) {
     const verdict = catchAllVerdict(value);
     if (verdict === 'yes') catchAll = true;
@@ -388,7 +420,7 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   for (const i of columns?.review ?? []) {
     const text = String(cells[i] ?? '').trim();
     if (!text || denied(text) || /^(?:ready|safe|valid|normal|personal|false|no|0)$/i.test(text)) continue;
-    if (reportsCatchAll(text)) catchAll = true;
+    inspectLabel(text);
     const token = normalize(text);
     const veto = labelVeto(text);
     if (consentVeto.test(veto) || withdrawn.has(token)) optedOut = true;
@@ -451,7 +483,7 @@ export function assessContact(raw, email, mx, now, signals = verificationSignals
 }
 
 export function flightScore(selected, total) {
-  if (!total || !selected) return 0;
+  if (!Number.isSafeInteger(total) || !Number.isSafeInteger(selected) || total < 1 || selected < 1 || selected > total) return 0;
   return selected === total ? 100 : Math.min(99, Math.round(100 * selected / total));
 }
 
@@ -479,20 +511,25 @@ export function blockedForExport(row, stop) {
 
 // Recheck the original safety decision, fresh verification fields and active
 // suppression lists at the platform boundary. A changed status alone never clears a hold.
-export function preExportGuard(row, stop) {
+function safeCampaignRow(row) {
   if (row.previousCatchAll && (!row.catchAllConfirmed || !row.verified)) return false;
   if (row.auditedStatus !== 'Ready' || row.status !== 'Ready' || row.code || row.reasons?.length || row.quarantine ||
       row.knownBad || row.hardFailure || row.dead || row.parked || row.stale || row.invalidDate || row.role ||
-      row.catchAll || row.signals?.blocked || row.signals?.review || !row.emailDomain ||
-      !row.raw || row.raw.email.toLowerCase() !== row.data.email ||
-      (row.mx && row.mx.status !== 'found') || (row.requireMX && !row.mx)) return false;
+      row.catchAll || row.signals?.catchAll || row.signals?.optedOut || row.signals?.complaint || row.signals?.blocked || row.signals?.review || !row.emailDomain ||
+      !row.raw || typeof row.raw.email !== 'string' || row.raw.email.toLowerCase() !== row.data?.email ||
+      (row.mx && !validMX(row.mx)) || (row.requireMX && (!row.mx || row.mx.imported))) return false;
+  if (row.strictVerification && !row.verified) return false;
+  return !blockedForExport(row);
+}
+
+export function preExportGuard(row, stop) {
+  if (!safeCampaignRow(row)) return false;
   for (const value of [row.raw.verification, row.data.verification]) {
     const current = verificationSignals([], null, value);
     if (current.blocked || current.review || current.catchAll) return false;
   }
-  if (row.strictVerification && !row.verified) return false;
   if (row.raw.catchAll !== row.data.catchAll || catchAllVerdict(row.raw.catchAll)) return false;
-  return !blockedForExport(row, stop);
+  return !stop || !matchesSuppression(row,stop);
 }
 
 export function validFallback(value) {
@@ -593,9 +630,10 @@ export function simulate(rows, cleaned, {rawDaily, cleanDaily, catchRate = risk.
         count++;
       }
       const rate = mean(total, count);
-      const hold = rate >= rules.bounceLimit;
+      // Decimal risk weights can add up to 1.9999999999999998 at the 2% boundary.
+      const hold = Number(rate.toFixed(10)) >= rules.bounceLimit;
       if (hold && !firstHold) firstHold = i + 1;
-      if (hold && !catchDay && mean(withoutCatch, count) < rules.bounceLimit) catchDay = i + 1;
+      if (hold && !catchDay && Number(mean(withoutCatch,count).toFixed(10)) < rules.bounceLimit) catchDay = i + 1;
       const rep = reputation(rate);
       return { day: i + 1, sends: count - start, rate, hold, reputation: count ? rep : null,
         inbox: count ? bounded(98 - rate * 2 - (hold ? 15 : 0)) : null };

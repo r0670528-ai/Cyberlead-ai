@@ -18,8 +18,12 @@ async function processFile({text, tier, caption, rowLimit}) {
   if (mapping.email<0) throw new InputError('No email column detected. Use Email, First Name and Company Name headers.');
   const options = {normalize:true,cleanFirst:true,cleanCompany:true,cap:1,now:Date.now(),strictVerification:rules.strictVerification};
   const configured = process.env.CYBERLEAD_BOT_SUPPRESSION?.trim();
-  // One bad server entry must not stop every audit. The valid ones still apply.
   const blocklist = parseBlocklist((configured || '').replace(/[\s,;]+/g, '\n'));
+  // A partial blocklist is not a safe basis for downloads or DNS requests.
+  if (blocklist.invalid.length) return {
+    summary:'Server blocklist is invalid. No audit or export. Notify the bot administrator.',
+    files:[], invalidBlocklist:blocklist.invalid,
+  };
   const stop = campaignSuppression(blocklist.entries);
   let rows = run(data,mapping,options,stop);
   const domains = new Set();
@@ -48,7 +52,6 @@ async function processFile({text, tier, caption, rowLimit}) {
   lines.push('Ready '+ready.length+' | Review '+review+' | Excluded '+(rows.length-review-ready.length));
   const pending = rows.filter(row=>row.code==='mx-pending').length;
   if (pending) lines.push('MX pending: '+pending+' held for review. Retry in a smaller batch.');
-  if (blocklist.invalid.length) lines.push('Server blocklist: '+blocklist.invalid.length+' invalid entries skipped. Notify the bot administrator.');
   if (!ready.length) lines.push('No campaign export. Check Email Status, MX, names and opener evidence.');
   const files = ready.length ? selected.map(platform=>{
     const {csv} = checkedCSV(CSV,buildExport(rows,'instantly',false,platform,'',stop));

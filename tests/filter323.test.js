@@ -115,7 +115,7 @@ test('3.2.3 · Catch-all headers and unclear values never reach a campaign',()=>
   expect({'Email 2':'lea@home.example','Secondary Email Catch-all Status':'Catch-all'},'Ready');
 });
 
-test('3.2.3 · Bots skip an invalid server blocklist entry, keep the valid ones and warn without leaking it',async t=>{
+test('3.2.3 · Bots stop on an invalid suppression entry, warn privately and resume after correction',async t=>{
   const old = process.env.CYBERLEAD_BOT_SUPPRESSION;
   t.after(()=>{ if (old===undefined) delete process.env.CYBERLEAD_BOT_SUPPRESSION; else process.env.CYBERLEAD_BOT_SUPPRESSION=old; });
   t.mock.method(Resolver.prototype,'resolveMx',async()=>[{priority:1,exchange:'aspmx.l.google.com'}]);
@@ -129,14 +129,16 @@ test('3.2.3 · Bots skip an invalid server blocklist entry, keep the valid ones 
 
   process.env.CYBERLEAD_BOT_SUPPRESSION='co1.example, private@@typo; lea@co2.example\nspare@old.example';
   const result = await auditCSV(csv,'Free');
-  assert.deepEqual(sent(result),[['lea@co0.example'],['lea@co0.example']]);
-  assert.match(result.summary,/1 invalid entries skipped/);
+  assert.deepEqual(sent(result),[]);
+  assert.match(result.summary,/No audit or export/);
   assert.equal(log.mock.callCount(),1);
   assert.match(log.mock.calls[0].arguments[0],/positions 2$/);
   assert.doesNotMatch(result.summary+log.mock.calls[0].arguments[0],/typo/);
 
   process.env.CYBERLEAD_BOT_SUPPRESSION='@@@';
-  assert.equal(sent(await auditCSV(csv,'Free'))[0].length,4);
+  assert.deepEqual(sent(await auditCSV(csv,'Free')),[]);
+  process.env.CYBERLEAD_BOT_SUPPRESSION='co1.example, lea@co2.example\nspare@old.example';
+  assert.deepEqual(sent(await auditCSV(csv,'Free')),[['lea@co0.example'],['lea@co0.example']]);
   process.env.CYBERLEAD_BOT_SUPPRESSION='co1.example';
   assert.doesNotMatch((await auditCSV(csv,'Free')).summary,/invalid entries/);
   assert.equal(log.mock.callCount(),2);

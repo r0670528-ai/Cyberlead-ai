@@ -164,7 +164,7 @@ async function handleMessage(message, adminChatId, event, updateId) {
 function json(statusCode, ok) {
   return {
     statusCode,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' },
     body: JSON.stringify({ ok }),
   };
 }

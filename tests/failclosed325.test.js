@@ -49,7 +49,7 @@ for (const [status,fixtures] of [['Excluded',excluded],['Manual Review',held],['
 
 test('Direct SPF lookup terms above the limit of 10 need review',async()=>{
   const check = async spf=>(await Audit.auditDomain('company.example',{lookup:async(name,type)=>({
-    status:'ok', records:[type==='MX'?'10 mx.company.example':name.startsWith('_')?'v=DMARC1; p=reject':spf],
+    status:'ok', records:[type==='MX'?'10 mx.company.example':name.startsWith('_')?'v=DMARC1; p=reject':name==='company.example'?spf:'v=spf1 ip4:192.0.2.1 -all'],
   })}));
   const includes = n=>Array.from({length:n},(_,i)=>'include:s'+i+'.example').join(' ');
   assert.equal((await check('v=spf1 '+includes(10)+' -all')).verdict,'ok');

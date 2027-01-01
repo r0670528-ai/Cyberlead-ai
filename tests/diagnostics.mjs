@@ -84,7 +84,7 @@ check('warmup pause',SpamShield.warmupReadiness({activeDays:30,pauseDays:14,last
 for(const [value,want] of [['0 .','null'],['0 mx.mail.protection.outlook.com.','Microsoft 365 / EOP'],['10 aspmx.l.google.com.','Google Workspace'],['10 example.org.','Other'],['','missing']]){
  const result=mxResult({status:'ok',records:value?[value]:[]});check('mx '+value,result.provider||result.status,want);
 }
-for(const [spf,dmarc,want] of [['-all','reject','ok'],['~all','none','warning'],['+all','reject','warning'],['-all','quarantine; pct=50','warning'],['-all','reject; p=none','warning']]){
+for(const [spf,dmarc,want] of [['a -all','reject','ok'],['~all','none','warning'],['+all','reject','warning'],['-all','quarantine; pct=50','warning'],['-all','reject; p=none','warning']]){
  const r=await Audit.auditDomain('co.example',{lookup:async(n,t)=>({status:'ok',records:[t==='MX'?'10 mx.example':n.startsWith('_dmarc.')?'v=DMARC1; p='+dmarc:'v=spf1 '+spf]})});
  check('policy '+spf+dmarc,r.verdict,want);
 }
@@ -156,7 +156,7 @@ await view.importSuppression({name:'fixture.csv',text:async()=>'Email,Domain\r\n
 check('broken quotes stop',state.stopError,true);
 await view.importSuppression({name:'fixture.csv',text:async()=>'Name,Email\r\nanna@co1.example'});
 check('shifted suppression columns stop',state.stopError,true);
-const withDkim=async value=>Audit.auditDomain('co.example',{selectors:['s1'],lookup:async(n,t)=>({status:'ok',records:t==='MX'?['10 mx.example']:n.startsWith('_dmarc.')?[['v=DMARC1; ','p=reject']]:n.startsWith('s1.')?value:['v=spf1 -all']})});
+const withDkim=async value=>Audit.auditDomain('co.example',{selectors:['s1'],lookup:async(n,t)=>({status:'ok',records:t==='MX'?['10 mx.example']:n.startsWith('_dmarc.')?[['v=DMARC1; ','p=reject']]:n.startsWith('s1.')?value:['v=spf1 mx -all']})});
 check('DKIM empty',(await withDkim(['v=DKIM1; p='])).verdict,'warning');
 check('DKIM absent',(await withDkim([])).verdict,'warning');
 check('DKIM field present',(await withDkim([['v=DKIM1; ','p=QUJDRA==']])).dkim[0].status,'published');

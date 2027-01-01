@@ -19,7 +19,7 @@ const HELP = [
 function json(statusCode, body, headers = {}) {
   return {
     statusCode,
-    headers: { 'Content-Type': 'application/json', ...headers },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff', ...headers },
     body: JSON.stringify(body),
   };
 }
@@ -58,12 +58,13 @@ export function verifiedRequest(event) {
 }
 
 async function enqueue(payload,body,headers) {
-  if (payload.type==='url_verification') return json(200,{challenge:payload.challenge});
+  if (payload.type==='url_verification') return typeof payload.challenge==='string' && payload.challenge.length
+    ? json(200,{challenge:payload.challenge}) : json(400,{ok:false});
   if (!fileMessage(payload)) return json(200,{ok:true});
   if (!process.env.SLACK_BOT_TOKEN?.trim()) return json(503,{ok:false});
   // Never build the destination from the incoming Host header.
   const origin = new URL(process.env.CYBERLEAD_BOT_ORIGIN || process.env.DEPLOY_URL || process.env.URL);
-  if (origin.protocol!=='https:' || !origin.hostname.endsWith('.netlify.app')) return json(503,{ok:false});
+  if (origin.protocol!=='https:' || origin.username || origin.password || origin.port || !origin.hostname.endsWith('.netlify.app')) return json(503,{ok:false});
   const result = await fetch(new URL('/.netlify/functions/slack-files-background',origin),{
     method:'POST',body,redirect:'error',signal:AbortSignal.timeout(1900),
     headers:{
@@ -97,7 +98,7 @@ export const handler = async (event, context) => {
   const slash = fields.get('command') || '/cyberlead';
   const cmd = command(slash==='/cyberlead' ? text : slash+' '+text);
   const id = fields.get('user_id'), team = fields.get('team_id');
-  if (!id || !team) return ephemeral('Slack user and workspace are required.',400);
+  if (!/^[UW][A-Z0-9]+$/.test(id ?? '') || !/^T[A-Z0-9]+$/.test(team ?? '')) return ephemeral('Slack user and workspace are required.',400);
   const user = account(event,'slack',team+':'+id,fields.get('trigger_id')||headers['x-slack-signature']);
   let tier = 'Free';
   try {

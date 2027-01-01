@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 const response = (statusCode, error) => ({
   statusCode,
-  headers: { 'Content-Type':'application/json', 'Cache-Control':'no-store' },
+  headers: { 'Content-Type':'application/json', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' },
   body: JSON.stringify({pro:statusCode === 200, error}),
 });
 const digest = value => createHash('sha256').update(value).digest();

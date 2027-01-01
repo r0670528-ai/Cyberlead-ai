@@ -95,7 +95,7 @@ const LaunchQA = (() => {
     const text = Shield.renderVariables(template, name => values.get(audit.keyOf(name)));
     const report = SpamShield.analyzeCopy(text);
     const matches = report.matches.map((match) => Object.assign([match.text], { index: match.index }));
-    return { text, words: report.words, matches, issues: report.issues };
+    return { text, words: report.words, score: report.score, matches, issues: report.issues };
   }
 
   // Store the two small launch-pack members in a standards-compatible ZIP.

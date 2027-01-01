@@ -541,6 +541,8 @@ async function checkBatchMX() {
 async function checkSendingDomain() {
   const results = byId('dns-results');
   const host = Audit.domain(byId('dns-domain').value.trim());
+  globalThis.lastSendingAudit = null;
+  globalThis.refreshV25?.();
   results.replaceChildren();
   if (!host) {
     status('dns-status', 'Enter a valid sending domain, such as example.com.', true);
@@ -550,11 +552,14 @@ async function checkSendingDomain() {
   const field = byId('dns-domain');
   button.disabled = field.disabled = true;
   status('dns-status', 'Checking records for ' + host + '…');
-  const report = await Audit.auditDomain(host);
-  if (Audit.domain(field.value.trim()) !== host) {
-    button.disabled = field.disabled = false;
+  let report;
+  try {
+    report = await Audit.auditDomain(host);
+  } catch {
+    status('dns-status','DNS verification failed. Check the domain and retry.',true);
     return;
-  }
+  } finally { button.disabled = field.disabled = false; }
+  if (Audit.domain(field.value.trim()) !== host) return;
   globalThis.lastSendingAudit = { host, ...report };
   const { mx, spf, dmarc } = report;
   globalThis.trackSendingDomain?.(host, report);
@@ -567,7 +572,7 @@ async function checkSendingDomain() {
       spf.qualifier === '~' ? 'Found · ~all specifies soft fail.' : 'Review · No -all or ~all mechanism.',
     dmarc.status === 'unknown' ? unavailable : dmarc.status === 'missing' ? 'Missing · No direct DMARC record. A parent policy may apply.' :
       dmarc.multiple ? 'Review · Multiple DMARC records.' : !dmarc.policy ? 'Review · No recognized DMARC policy.' :
-        (dmarc.strict && !dmarc.issue ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict ? ' · enforced' : ' · full enforcement required') +
+        (dmarc.strict && !dmarc.issue ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict && !dmarc.issue ? ' · enforced' : ' · full enforcement required') +
           (dmarc.issue ? ' · ' + dmarc.issue : ''),
   ];
 
@@ -579,7 +584,6 @@ async function checkSendingDomain() {
     results.append(term, detail);
   });
   status('dns-status', 'DNS results for ' + host + '. Record presence alone does not establish delivery readiness.');
-  button.disabled = field.disabled = false;
   globalThis.refreshV25?.();
 }
 
@@ -625,8 +629,10 @@ async function runDry() {
   if (!rows.length || exportsPaused()) return;
   invalidateDryRun();
   byId('run-dry').disabled = true;
-  const run = { template, rows, index: 0 };
+  const subject = byId('snippet-subject').value.trim();
+  const run = { template, rows, index: 0, clean:false };
   dryResults = run;
+  updateDiagnostics();
   let flagged = 0;
   let long = 0;
   let copy = 0;
@@ -639,12 +645,15 @@ async function runDry() {
     }
     const row = rows[index];
     const result = LaunchQA.dryRun(template, row, headers, records[row.index]);
-    if (result.issues.length) flagged++;
-    if (result.words >= 90) long++;
-    if (result.matches.length) copy++;
+    const title = subject && LaunchQA.dryRun(subject, row, headers, records[row.index]);
+    if (result.issues.length || !result.words || title?.issues?.length) flagged++;
+    if (result.words >= 90 || title?.words >= 90) long++;
+    if (result.score || title?.score) copy++;
   }
+  run.clean = !flagged && !long && !copy;
+  updateDiagnostics();
   status('dry-status', format(rows.length) + ' previews · ' + format(flagged) + ' with template or AI errors · ' +
-    format(long) + ' at 90 words or more · ' + format(copy) + ' with flagged phrases.');
+    format(long) + ' at 90 words or more · ' + format(copy) + ' with copy risk.');
   byId('run-dry').disabled = false;
   renderDryRun();
 }

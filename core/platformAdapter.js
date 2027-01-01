@@ -131,7 +131,7 @@ export function buildExport(rows, kind, includeCompanies, platform = 'instantly'
 export function checkedCSV(Papa, { headers, data }) {
   if (!data.length) throw new Error('This export has no matching records.');
   const original = [headers, ...data];
-  const dangerous = /^[=+\-@\t\r\n]/;
+  const dangerous = /^(?:[\t\r\n]|[\s\p{Cf}]*[=+\-@＝＋－＠])/u;
   const safe = original.map((row) => row.map((value, i) => {
     // Preserve simple signed mailbox names without allowing spreadsheet expressions.
     const mailbox = /^email$/i.test(headers[i]) && /^[+-][a-z0-9._-]+@[a-z0-9.-]+$/i.test(value);

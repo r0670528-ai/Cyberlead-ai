@@ -186,7 +186,7 @@
       (copyReport.words <= rules.maxWords ? 'Under 90 words' : 'Shorten to 89 words') : 'Paste copy to score it.';
   }
   globalThis.refreshSnippet = snippet;
-  byId('snippet-subject').oninput = () => { resetSeeds(); updateDiagnostics(); snippet(); };
+  byId('snippet-subject').oninput = () => { invalidateDryRun(); resetSeeds(); updateDiagnostics(); snippet(); };
 
   function hygiene() {
     byId('schema-label').textContent = (state.input?.schema || '') + ' · schema hint';

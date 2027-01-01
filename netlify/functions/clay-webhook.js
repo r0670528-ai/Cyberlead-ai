@@ -3,7 +3,7 @@ import { detect, run, campaignSuppression, parseBlocklist } from '../../core/aud
 
 const result = (statusCode, ok = false) => ({
   statusCode,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options':'nosniff' },
   body: JSON.stringify({ ok }),
 });
 const hash = (value) => createHash('sha256').update(value).digest();
@@ -20,23 +20,26 @@ export async function handler(event) {
   let url, lead, token, key;
   try {
     const input = JSON.parse(event.body);
+    if (typeof input.url !== 'string' || !/^https:\/\/api\.clay\.com\/v3\/sources\/webhook\/[a-z0-9-]{8,200}\/?$/i.test(input.url)) return result(400);
     url = new URL(input.url);
     ({ lead, token, key } = input);
   } catch { return result(400); }
   if (url.origin !== 'https://api.clay.com' || url.username || url.password || url.search || url.hash ||
-      !/^\/v3\/sources\/webhook\/[a-z0-9-]{8,200}\/?$/i.test(url.pathname) ||
       !lead || Array.isArray(lead) || typeof lead !== 'object' || typeof lead.Email !== 'string' ||
       Object.values(lead).some((value) => typeof value !== 'string') ||
-      typeof token !== 'string' || token.length > 500 || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) return result(400);
+      typeof token !== 'string' || /[^\x21-\x7e]/.test(token) || token.length > 500 || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)) return result(400);
   // This is a separate, authenticated enrichment endpoint. A bare address is
   // supported, but supplied consent, verification and quarantine signals apply.
   const columns = Object.keys(lead);
   const mapping = detect(columns);
   mapping.email = columns.indexOf('Email');
+  // Clay receives the entire object. A spare mailbox cannot inherit the
+  // primary mailbox's permission or verification.
+  if (mapping.safety.addresses.some(i => i !== mapping.email && lead[columns[i]].trim())) return result(422);
   const blocklist = parseBlocklist((process.env.CYBERLEAD_BOT_SUPPRESSION || '').replace(/[\s,;]+/g, '\n'));
   if (blocklist.invalid.length) return result(503);
   const [row] = run([Object.values(lead)], mapping, {}, campaignSuppression(blocklist.entries));
-  if (!row.emailDomain || row.status === 'Excluded' || row.quarantine || row.signals.review ||
+  if (!row.emailDomain || row.status === 'Excluded' || row.quarantine || row.signals.review || row.evidence?.length ||
       (row.mx && row.mx.status !== 'found')) return result(422);
   const headers = { 'Content-Type': 'application/json', 'x-clay-webhook-idempotency-key': key };
   if (token) headers['x-clay-webhook-auth'] = token;
