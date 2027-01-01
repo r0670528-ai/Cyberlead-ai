@@ -113,14 +113,17 @@ function txtRecords(answer) {
     let text;
     if (Array.isArray(raw) && raw.every(s=>typeof s==='string')) text = raw.join('');
     else if (typeof raw === 'string') {
-      text = raw.trim();
-      if (text.startsWith('"')) {
+      text = raw;
+      if (/^[ \t]*"/.test(text)) {
+        text = text.trim();
         if (!/^(?:"[^"]*"[ \t]*)+$/.test(text)) return null;
         text = text.slice(1,-1).replace(/"\s*"/g,'');
       }
     } else return null;
     if (/[\x00-\x08\x0a-\x1f\x7f]/.test(text)) return null;
-    result.push(text.trim());
+    // Presentation whitespace can surround DoH quotes. Leading payload
+    // whitespace is part of the record and must never create a version tag.
+    result.push(text);
   }
   return result;
 }
@@ -275,7 +278,8 @@ async function checkSpfTree(domain, answer, query, strict) {
       if (/^[a-z][a-z0-9._-]*=/.test(term)) continue;
       const mechanism = term.replace(/^[-+~?]/,'');
       if (/^(?:include|a|mx|ptr|exists)(?:[:/]|$)/.test(mechanism)) count();
-      if (/^ip[46]:.*\/0$/.test(mechanism) && !/^[-~?]/.test(term)) throw Error('SPF authorizes an entire IP family');
+      if (!/^[-~?]/.test(term) && /^(?:ip[46]:|(?:a|mx)(?:[:/]|$))/.test(mechanism) &&
+          /\/0(?:\/\/\d+)?$/.test(mechanism)) throw Error('SPF authorizes an entire IP family');
       const nested = mechanism.startsWith('include:') ? await child(mechanism.slice(8)) : null;
       if (!/^[-~?]/.test(term) && (!nested || nested.permits)) permits = true;
     }
@@ -302,9 +306,10 @@ function assessDkim(answer, selector) {
   const parts = keys[0].split(';').map(tag=>tag.trim());
   const versions = parts.filter(tag=>/^v\s*=/i.test(tag));
   const p = parts.filter(tag=>/^p\s*=/i.test(tag));
+  const payload = p[0].replace(/[ \t]/g,'').slice(2);
   const published = keys.length===1 && p.length===1 &&
     (!versions.length || (versions.length===1 && /^v\s*=\s*DKIM1$/i.test(parts[0]))) &&
-    /^p=[a-z0-9+/]+={0,2}$/i.test(p[0].replace(/\s/g,''));
+    payload.length % 4 === 0 && /^[a-z0-9+/]+={0,2}$/i.test(payload);
   return { selector, status:published ? 'published' : 'invalid' };
 }
 

@@ -646,7 +646,7 @@ async function runDry() {
     const row = rows[index];
     const result = LaunchQA.dryRun(template, row, headers, records[row.index]);
     const title = subject && LaunchQA.dryRun(subject, row, headers, records[row.index]);
-    if (result.issues.length || !result.words || title?.issues?.length) flagged++;
+    if (result.issues.length || !result.words || (title && (!title.words || title.issues.length))) flagged++;
     if (result.words >= 90 || title?.words >= 90) long++;
     if (result.score || title?.score) copy++;
   }

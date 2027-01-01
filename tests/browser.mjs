@@ -42,7 +42,11 @@ try {
   });
   context.on('page',page=>{
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('console',m=>{ if(m.type()==='error') errors.push(m.text()); });
+    page.on('console',m=>{
+      if ([key,'ok@control.example','opt@bad.example','ok@co0.example'].some(value=>m.text().includes(value))) {
+        errors.push('Private fixture in browser console');
+      } else if(m.type()==='error') errors.push(m.text());
+    });
   });
   await context.exposeBinding('reportViolation',(_,directive)=>errors.push('CSP '+directive));
   await context.addInitScript(()=>document.addEventListener('securitypolicyviolation',e=>window.reportViolation(e.effectiveDirective)));
@@ -188,6 +192,19 @@ try {
   await verifyMX();
   await waitText('#readiness-value','100%');
   await open('signal');
+  for (const field of ['#dry-template','#snippet-subject']) {
+    await el(field).fill('...');
+    assert.equal(await text('#readiness-value'),'85%',field+' has zero words');
+    await el(field).fill('');
+    assert.equal(await text('#readiness-value'),'100%');
+  }
+  await el('#snippet-subject').fill('...');
+  await el('#dry-template').fill('Hi {{first_name}}');
+  await click('#run-dry');
+  await waitText('#dry-status','1 previews');
+  assert.match(await text('#dry-status'),/1 with template or AI errors/);
+  assert.equal(await text('#readiness-value'),'85%');
+  await el('#snippet-subject').fill('');
   await el('#dry-template').fill('Buy now!');
   await waitText('#readiness-value','85%');
   await el('#dry-template').fill('');
@@ -216,6 +233,50 @@ try {
   assert.deepEqual(lookedUp.sort(),[['co0.example','MX'],['co0.example','MX'],
     ['sender.example','MX'],['sender.example','TXT'],['_dmarc.sender.example','TXT']].sort());
   console.log('Manual Review live MX eligibility and changing Launch Readiness passed');
+  // A real planner edit in either panel must revoke a previously valid pilot.
+  await p.route(resolver,route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const mx=params.get('type')==='MX', name=params.get('name');
+    const data=mx?'10 mx.example.':name.startsWith('_dmarc.')?'v=DMARC1; p=reject':'v=spf1 mx -all';
+    return route.fulfill({json:{Status:0,Answer:[{name,type:mx?15:16,data}]}});
+  });
+  await open('signal');
+  await el('#shield-copy').fill('Can we discuss your sales process this week?');
+  await open('launch');
+  for (const [field,value] of [['warm-active','21'],['warm-target','10'],['daily-limit','10'],['warm-bounce','0']]) {
+    await el('#'+field).fill(value);
+  }
+  await open('diagnostics');
+  await el('#dns-domain').fill('pilot.example');
+  await click('#check-dns');
+  await waitText('#dns-status','DNS results for pilot.example');
+  for (const provider of ['google','microsoft','yandex']) await el('#seed-'+provider).selectOption('inbox');
+  const approval=async ok=>{
+    assert.equal(await text('#launch-approval'),ok?'Approved for pilot':'Review required');
+    assert.equal(await text('#readiness-value'),ok?'100%':'0%');
+    assert.equal(await el('#proof-build').isDisabled(),!ok);
+    assert.match(await text('#flight-text'),ok?/PRE-FLIGHT CHECKED/:/HOLD/);
+  };
+  await approval(true);
+  await open('launch');
+  await el('#daily-limit').fill('200');
+  await approval(false);
+  await open('settings');
+  await el('#pace-daily-limit').fill('10');
+  await approval(true);
+  await el('#pace-daily-limit').fill('');
+  await approval(false);
+  await el('#pace-daily-limit').fill('10');
+  await approval(true);
+  await open('diagnostics');
+  await el('#dns-domain').fill('');
+  await el('#shield-bounce').fill('');
+  await p.unroute(resolver);
+  console.log('Dry Run word checks, planner limits, pilot approval and Flight Pass holds passed');
+  await load('\ufeffsep=;\r\n'+batch(500).replaceAll(',',';'),'500');
+  await upload('#file','sep=;\r\n'+batch(501).replaceAll(',',';'));
+  await waitText('#status','Starter allows 500');
+  assert(await el('#results').isHidden());
   await load(batch(500),'500');
   const campaign='[data-export="instantly"]';
   for(const button of [campaign,'[data-export="clay"]','#launch-pack','#local-json','#claygent-toggle']){

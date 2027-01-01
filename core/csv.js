@@ -53,17 +53,18 @@ const OfflineCSV = (() => {
   }
 
   function detect(text) {
-    let best = ',';
+    let best, tooWide;
     let score = 0;
     for (const candidate of [',', ';', '\t', '|']) {
-      const { data, errors } = read(text, candidate, 12);
-      const rows = data.filter((row) => row.some((value) => value.trim()));
+      const { data:rows, errors } = read(text, candidate, 12, true);
+      if (errors[0]?.code === 'TooManyColumns') tooWide ??= candidate;
       if (errors.length || !rows.length) continue;
       const widths = new Set(rows.map((row) => row.length));
       const width = rows[0].length;
       if (widths.size === 1 && width > 1 && width > score) { best = candidate; score = width; }
     }
-    return best;
+    // Preserve the width error when no other delimiter matches the table.
+    return best ?? tooWide ?? ',';
   }
 
   function parse(input, options = {}) {
@@ -71,10 +72,13 @@ const OfflineCSV = (() => {
       input.text().then((text) => parse(text, options)).catch(options.error);
       return;
     }
+    // Excel may prepend a delimiter directive before the actual header.
+    const directive = /^\uFEFF?sep=([,;|\t])(?:\r\n?|\n)/i.exec(input);
+    const text = directive ? input.slice(directive[0].length) : input;
     // File.text() replaces undecodable UTF-8 bytes. Do not silently lose characters in consent columns.
     const result = /[\u0000\uFFFD]/.test(input)
       ? {data:[], errors:[{code:'InvalidEncoding', message:'Check the file encoding. Save a clean UTF-8 CSV and retry.'}]}
-      : read(input, options.delimiter || detect(input), options.preview, options.skipEmptyLines);
+      : read(text, options.delimiter || directive?.[1] || detect(text), options.preview, options.skipEmptyLines);
     options.complete?.(result);
     return result;
   }

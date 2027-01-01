@@ -40,27 +40,44 @@ function showCopyReport() {
   }
 }
 
-function currentReadiness() {
+function pilotPacing() {
+  const plan = campaignPlan();
+  const [activeDays, pauseDays, lastDaily, target] = warmInputs.map(input => input.valueAsNumber);
+  const observed = observedBounce();
+  const warmup = warmInputs.every(input => input.validity.valid) &&
+    SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce: observed ?? 0 });
+  const withinLimit = Boolean(plan.capacity && warmup && plan.dailyLimit <= warmup.limit);
+  // Before the first measurement the score reflects list quality and the
+  // configured target. Pilot approval always needs measured warmup evidence.
+  const hold = !plan.capacity || !warmup || plan.dailyLimit > target || (observed !== null && !withinLimit);
+  return { plan, warmup, target, withinLimit, hold };
+}
+
+function currentReadiness(pacing = pilotPacing()) {
   const extra = ['dry-template','snippet-subject'].map(id=>byId(id).value.trim()).filter(Boolean);
   const needsRender = extra.some(text=>/{{|}}/.test(text));
-  const flagged = needsRender ? !dryResults?.clean : extra.some(text=>SpamShield.analyzeCopy(text).score > 0);
+  const flagged = needsRender ? !dryResults?.clean : extra.some(text=>{
+    const report = SpamShield.analyzeCopy(text);
+    return !report.words || report.score > 0;
+  });
   const sender = byId('dns-domain').value.trim();
   const dns = globalThis.lastSendingAudit;
   const senderHold = sender && (dns?.host !== Audit.domain(sender) || dns?.verdict !== 'ok');
-  return Shield.readiness(state.rows, flagged ? null : copyReport, exportsPaused() || campaignHeld() || senderHold);
+  return Shield.readiness(state.rows, flagged ? null : copyReport, exportsPaused() || campaignHeld() || senderHold || pacing.hold);
 }
 
 function updateDiagnostics() {
-  const [activeDays, pauseDays, lastDaily, target, maxBounce] = warmInputs.map(({ valueAsNumber }) => valueAsNumber);
-  const warmup = warmInputs.every((input) => input.validity.valid) && SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce: observedBounce() ?? 0 });
+  const pacing = pilotPacing();
+  const { plan, warmup, target } = pacing;
   byId('warm-result').textContent = warmup ? warmup.limit + ' campaign emails per mailbox/day · ' + warmup.label : 'Enter valid warmup values.';
   const seeds = seedInputs.map(({ value }) => value);
   const audit = globalThis.lastSendingAudit;
   const dns = audit?.host === Audit.domain(byId('dns-domain').value.trim()) ? audit : null;
-  const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : campaignRows().length, dns, copy: copyReport, warmup, target, seeds });
+  const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : plan.ready, dns, copy: copyReport, warmup, target, seeds });
   result.checks.push({ label: 'Observed bounce rate below 2%', pass: observedBounce() !== null && !campaignHeld() });
-  const metric = currentReadiness();
+  const metric = currentReadiness(pacing);
   result.checks.push(
+    { label: 'Campaign Planner daily limit within warmup guidance', pass: pacing.withinLimit },
     { label: 'Mailbox evidence for every Ready row', pass: metric.ready > 0 && metric.verified === metric.ready },
     { label: 'Live MX confirmed for every Ready row', pass: metric.ready > 0 && metric.checked === metric.ready },
     { label: 'No copy or opener risk triggers', pass: metric.cleanCopy }
@@ -70,7 +87,7 @@ function updateDiagnostics() {
   byId('readiness').title = format(metric.ready) + ' Ready / ' + format(state.rows.length) +
     ' imported · ' + format(metric.checked) + ' live MX checks passed · ' +
     (metric.cleanCopy ? 'clean copy' : 'copy missing or flagged') +
-    '. Each Ready row earns 45 points for hygiene, 15 for verification, 25 for live MX and 15 for clean copy. Export holds or a pending or failed sender check reset the score.';
+    '. Each Ready row earns 45 points for hygiene, 15 for verification, 25 for live MX and 15 for clean copy. Export holds, invalid pacing, exceeding the target or measured warmup limit, and pending or failed sender checks reset the score.';
   byId('agency-score').textContent = (state.rows.length ? metric.score : '—') + ' / 100';
   result.approved = result.checks.every(check => check.pass);
   pilotApproved = result.approved;

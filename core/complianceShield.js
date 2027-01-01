@@ -99,6 +99,11 @@ const labelColumn = /^(?:contact|person|lead|prospect|crm)*(?:tags?|labels?|list
 // Check individual labels so a negative assertion never clears a second veto.
 // Collapse separators for compound words, but preserve words in free text.
 const clearLabel = /^(?:(?:not|no|never)(?:a|on|in|onthe)?(?:unsubscribe[d]?|unsub|opt(?:ed)?out|block(?:ed)?|blacklisted|complaints?|spam(?:complaints?)?|(?:hard|soft)?bounces?|suppressed|dnc)(?:list)?|неотписался|неотписалась)$/u;
+// "Last opened" and "scheduled on Tuesday" contain stop/dont only after
+// joining words. Keep explicit commands, including spaced and CRM spellings.
+const stopCommand = /(?:^| )(?:(?:please|pls)?(?:stop|dont|do *not)|(?:s *t *o *p|d *o *n *(?:o *)?t)(?: |$))/;
+const stopTag = /(?:stop|dont|donot)(?:contact|email|mail|send|outreach|notif|write)/;
+const refusal = /^(?:nocontact|noemail|objectionto(?:direct)?marketing|stoplist|stopped|pleasestop)$/;
 function riskLabels(value) {
   const text = statusText(value).replace(/[\u200B-\u200D\uFEFF'’]/gu,'');
   let risk = '', consent = '', complaint = false;
@@ -113,7 +118,8 @@ function riskLabels(value) {
       else risk ||= token;
       continue;
     }
-    if (/unsub|donot|dont|opt(?:ed)?out|remov|stop|takemeoff|blacklist|suppres|отпис|неписать|несвязыв|небеспокои|неконтакт|отказотрассыл/.test(token) ||
+    if (refusal.test(token) || stopTag.test(part) || stopCommand.test(part.replace(/\bone stop shop\b/g,' ')) ||
+        /unsub|opt(?:ed)?out|remov|takemeoff|blacklist|suppres|отпис|неписать|несвязыв|небеспокои|неконтакт|отказотрассыл/.test(token) ||
         /(?:^| )dnc(?: |$)/.test(part)) consent = 'unsubscribed';
     if (/spamtrap/.test(token)) risk ||= 'spamtrap';
     else if (/spam|complain|жалоб|спам/.test(token)) risk ||= 'spamcomplaint';
@@ -130,7 +136,7 @@ function riskLabels(value) {
 
 // Columns outside the known schemas can still carry a denial. A complete label
 // excludes the contact. A denial inside longer text only requires review.
-const denialHint = /stop|remov|unsub|opt|not|n[’']t|dnc|dne|suppres|invalid|undeliver|bounce|spam|abuse|complain|block|blacklist|dispos|mailbox|role|withdrawn|revoked|отпис|не\s/i;
+const denialHint = /objection|no[\s_-]*(?:contact|email)|stop|remov|unsub|opt|not|n[’']t|dnc|dne|suppres|invalid|undeliver|bounce|spam|abuse|complain|block|blacklist|dispos|mailbox|role|withdrawn|revoked|отпис|не\s/i;
 const denialPhrase = /unsubscrib|\bopt(?:ed|ing)?[\s_-]*out\b|\b(?:do[\s_-]*not|don[’']?t)[\s_-]*(?:contact|e?-?mail)|отпис|не\s+(?:писать|беспокоить|связываться)/iu;
 const unscanned = /phone|mobile|sms|call|whatsapp|url|link|website|domain|name|company|title|address|city|country|street|opener|icebreaker|personali[sz]|firstline|openingline|subject|snippet|template|message|body|keyword|technolog|industry/;
 const identity = new Set(['email','emails','first','last','surname','account','organization','employer','position','role','headline','id']);
@@ -142,7 +148,7 @@ function strayDenial(value) {
     const token = part.replaceAll(' ','');
     if (!token || denied(part) || clearLabel.test(token)) continue;
     if (negative.has(token)) return { veto:token };
-    if (/^(?:stop|stopsending|removeme|stopemailingme)$/.test(token)) return { veto:'unsubscribed' };
+    if (refusal.test(token) || /^(?:stop|stopsending|removeme|stopemailingme)$/.test(token)) return { veto:'unsubscribed' };
     if (withdrawn.has(token) || /^(?:отписан[аоы]?|отписал(?:ся|ась|ись)|отписка|неписать|несвязываться)$/u.test(token)) return { veto:'unsubscribed' };
     if (denialPhrase.test(raw)) review = true;
   }
@@ -188,7 +194,7 @@ function reportsCatchAll(value) {
   if (!value) return false;
   const text = String(value).normalize('NFKC').toLowerCase().replace(/[\u200B-\u200D\uFEFF]/gu,'');
   if (!text.includes('catch') && !text.includes('accept')) return false;
-  const labels = text.replace(/\b(?:no|not|non)[\s_.-]*(?:catch|accepts?)[\s_.=-]*all\b|(?:catch|accepts?)[\s_.=-]*all\s*[:=]\s*(?:false|no|0)\b/g,'');
+  const labels = text.replace(/\b(?:no|not|non)[\s_.-]*(?:a[\s_.-]+)?(?:catch|accepts?)[\s_.=-]*all\b|(?:catch|accepts?)[\s_.=-]*all\s*[:=]\s*(?:false|no|0)\b/g,'');
   return /(?:^|[^a-z0-9])(?:catch|accepts?)[\s_.=-]*all(?:[\s_-]*domain)?(?=$|[^a-z0-9])/.test(labels);
 }
 
@@ -385,7 +391,9 @@ export function verificationSignals(cells, columns, mapped, strict = false, mapp
   function inspectLabel(text) {
     if (!text) return;
     if (reportsCatchAll(text)) catchAll = true;
-    if (/\b(?:risky|high[\s_-]*risk|unverified|unverifiable)\b/i.test(text)) review = 'Source reports mailbox risk';
+    const risk = /\b(?:risky|high[\s_-]*risk|unverified|unverifiable)\b/i;
+    if (risk.test(text) && text.split(/[;,|/\r\n]+/).some(label =>
+      risk.test(label) && !/^\s*not[\s_-]+risky\s*$/i.test(label))) review = 'Source reports mailbox risk';
     if (/\b(?:not[\s_-]*subscribed|consent[\s_-]*(?:withdrawn|revoked)|dne)\b/i.test(text)) optedOut = true;
   }
   for (const i of columns?.unclassified ?? []) {

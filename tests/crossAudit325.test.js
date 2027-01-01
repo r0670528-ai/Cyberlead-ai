@@ -325,3 +325,126 @@ test('Authenticated Slack and Telegram malformed envelopes cannot issue messages
   }
   assert.equal(stub.mock.callCount(),0);
 });
+
+test('CRM notes must not manufacture opt-outs by joining unrelated words',()=>{
+  const notes=['Meeting scheduled on Tuesday','Brandon Taylor','First opportunity','Last Opened',
+    'My customer is top-tier','Nonstop growth in 2026','Not a catch-all','Not risky',
+    'Not risky, VIP','Don Taylor','Building a one-stop shop'];
+  const denials=['Do Not Email','Please STOP','Don’t email','S_T_O_P','StopSending','DoNotContact',
+    'stoplist','Stopped','DoNotUse','PleaseStop','StopNotifications','DoNotSubscribe','DontWrite','AccountStopEmail','No contact','Objection to marketing','One-stop shop; STOP',
+    'not risky, risky','Not a catch-all; catch-all','VIP | opt_out','not risky; do-not-mail'];
+  const rows=audit([...notes,...denials].map((Notes,i)=>lead(i,{Notes})));
+  for (const [i,note] of notes.entries()) assert.equal(rows[i].status,'Ready',note);
+  for (const [i,note] of denials.entries()) {
+    const row=rows[i+notes.length];
+    assert.notEqual(row.status,'Ready',note);
+    if(!note.includes('risky') && !note.includes('catch-all')) assert(row.consentBlocked,note);
+  }
+  onlyAllowed(rows,notes.map((_,i)=>i));
+  for (const status of ['Not risky','Not a catch-all']) {
+    const [row]=audit([lead(1,{'Email Status':status})]);
+    assert.notEqual(row.status,'Ready','A negative risk label is not a positive verification');
+  }
+});
+test('Typographic hyphens survive normalization, verification and CSV export',()=>{
+  for (const dash of ['-','\u2010','\u2011']) {
+    const rows=audit([lead(1,{'First Name':'HEE'+dash+'JIN'})]);
+    assert.equal(rows[0].data.first,'Hee'+dash+'Jin');
+    onlyAllowed(rows,[1]);
+    assert(A.buildExport(rows,'instantly',false).data[0].includes('Hee'+dash+'Jin'));
+  }
+});
+test('Excel separator directives and leading blank rows preserve consent, embedded quotes and limits',()=>{
+  for (const delimiter of [',',';','|','\t']) {
+    const entries=[lead(1,{Notes:'VIP\nopted out'}),lead(2,{Company:'R&D, "West"'}),lead(3)];
+    const body=A.CSV.unparse(table(entries),{delimiter,quotes:true});
+    for (const prefix of ['\ufeffsep='+delimiter+'\r\n','\n'.repeat(14)]) {
+      const {data,errors}=A.CSV.parse(prefix+body,{skipEmptyLines:'greedy',preview:3});
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(data,table(entries).slice(0,3));
+      const rows=A.run(data.slice(1),A.detect(data[0]),{strictVerification:true},A.campaignSuppression());
+      assert.equal(rows[0].status,'Excluded');
+      onlyAllowed(rows,[2]);
+    }
+    const wide='A'+(delimiter+'A').repeat(2048);
+    assert.equal(A.CSV.parse(wide).errors[0]?.code,'TooManyColumns');
+  }
+  assert.deepEqual(A.CSV.parse('sep=,Email\nvalue,member@team.example').data[0],['sep=','Email']);
+  for (const bad of ['\u0000','\ufffd']) {
+    assert.equal(A.CSV.parse('sep=;\nEmail;Status\nx@example.org;unsub'+bad+'scribed').errors[0].code,'InvalidEncoding');
+  }
+});
+test('Bot CSV worker counts records only, enforcing 100/101 even with Excel sep and blank lines',async t=>{
+  env(t,{CYBERLEAD_BOT_SUPPRESSION:''});
+  const domains=[];
+  t.mock.method(Resolver.prototype,'resolveMx',async d=>{domains.push(d);return [{priority:1,exchange:'mx.example'}]});
+  const rows=Array.from({length:101},(_,i)=>lead(i,{Notes:i?'STOP':'Meeting scheduled on Tuesday'}));
+  const file=n=>'\ufeffsep=;\r\n'+'\r\n'.repeat(14)+A.CSV.unparse(table(rows.slice(0,n)),{delimiter:';'});
+  await assert.rejects(auditCSV(file(101),'Free'),/Free allows 100 rows/);
+  assert.deepEqual(domains,[]);
+  const result=await auditCSV(file(100),'Free');
+  assert.deepEqual(domains,['team0.example']);
+  assert.equal(result.files.length,2);
+  for (const file of result.files) assert.deepEqual(A.CSV.parse(file.bytes.toString()).data.slice(1).map(r=>r[0]),[lead(0).Email]);
+});
+test('SPF dual-family prefixes are checked for unrestricted authorization, including dependencies',async()=>{
+  for(const term of ['a/0','mx//0','+a:sender.example/0//64','mx:vendor.example/24//0']) {
+    const record='v=spf1 '+term+' -all';
+    assert.equal((await inspect(record)).spf.status,'warning',term);
+    assert.equal((await inspect('v=spf1 include:a.example ~all',{child:()=>[record]})).spf.status,'warning',term);
+  }
+  for(const term of ['mx/24//64','a//64','-a/0','?mx//0']) {
+    assert.equal((await inspect('v=spf1 '+term+' ip4:192.0.2.1 -all')).verdict,'ok',term);
+  }
+});
+test('TXT presentation whitespace is distinct from bytes inside a published SPF policy',async()=>{
+  for (const bad of [' '+terminal,[' v=spf1 ','mx -all'],'" v=spf1 mx -all"']) {
+    assert.notEqual((await inspect(bad)).verdict,'ok');
+    assert.notEqual((await inspect('v=spf1 include:a.example -all',{child:()=>[bad]})).verdict,'ok');
+  }
+  assert.equal((await inspect('  "v=spf1 " "mx -all"  ')).verdict,'ok');
+});
+test('DKIM selector checks distinguish incomplete base64 from TXT chunk boundaries',async()=>{
+  for (const [key,expected] of [['A','invalid'],['QQ=','invalid'],['AAAA==','invalid'],['QUJD RA==','published'],['abcd','published']]) {
+    const result=await A.auditDomain(root,{selectors:['check'],lookup:async(name,type)=>({
+      status:'ok',records:type==='MX'?['10 mx.example.']:name.includes('_domainkey')?[['v=DKIM1; p=',key]]:
+        name.startsWith('_dmarc.')?[policy]:[terminal]
+    })});
+    assert.equal(result.dkim[0].status,expected,key);
+    assert.equal(result.verdict,expected==='invalid'?'warning':'ok');
+  }
+});
+test('Web Pro handles the JSON media type consistently across proxies',async t=>{
+  const key='CL-PRO-'+randomBytes(13).toString('hex');
+  env(t,{CYBERLEAD_WEB_PRO_KEYS:key});
+  for (const [name,value,status] of [['CONTENT-TYPE','application/json',200],['Content-Type','Application/JSON ; charset=utf-8',200],
+    ['Content-type','text/plain; application/json',415],['content-type',['application/json'],415]]) {
+    privateResponse(await activate({...post({key}),headers:{[name]:value}}),status);
+  }
+});
+
+test('Mock delivery failures keep private fixtures out of webhook replies and console logs',async t=>{
+  const secret=randomBytes(20).toString('hex'), email=lead(71).Email;
+  env(t,{TELEGRAM_WEBHOOK_SECRET:secret,TELEGRAM_BOT_TOKEN:secret,ADMIN_CHAT_ID:'1',
+    CLAY_PREVIEW_ACCESS_KEY:secret,CYBERLEAD_BOT_SUPPRESSION:'',SLACK_SIGNING_SECRET:secret,
+    SLACK_BOT_TOKEN:secret,CYBERLEAD_BOT_ORIGIN:'https://fixture.netlify.app',CYBERLEAD_PRO_KEYS:'',CYBERLEAD_AGENCY_KEYS:''});
+  const logs=[];
+  for(const name of ['log','warn','error','info','debug']) t.mock.method(console,name,(...args)=>logs.push(args.join(' ')));
+  const stub=t.mock.method(globalThis,'fetch',async()=>{throw Error('Synthetic upstream failure '+secret+' '+email)});
+  const tg=await telegram(post({update_id:100,message:{chat:{type:'private',id:10},from:{id:10},text:'/start'}},
+    {'x-telegram-bot-api-secret-token':secret}));
+  privateResponse(tg,502);
+  const relay=await clay(post({url:'https://api.clay.com/v3/sources/webhook/fixture-only',lead:{Email:email},
+    token:secret,key:'0'.repeat(64)},{'x-preview-access':secret}));
+  privateResponse(relay,502);
+  const body=JSON.stringify({type:'event_callback',team_id:'T1',event:{type:'message',channel_type:'im',
+    channel:'D1',user:'U1',files:[{id:'F1'}],text:email}});
+  const timestamp=String(Math.floor(Date.now()/1000));
+  const signature='v0='+createHmac('sha256',secret).update('v0:'+timestamp+':'+body).digest('hex');
+  const chat=await slack({httpMethod:'POST',body,headers:{'content-type':'application/json',
+    'x-slack-request-timestamp':timestamp,'x-slack-signature':signature}});
+  privateResponse(chat,503);
+  assert.equal(stub.mock.callCount(),3);
+  const output=JSON.stringify([tg,relay,chat,logs]);
+  for(const marker of [secret,email,signature,'Synthetic upstream failure']) assert(!output.includes(marker));
+});

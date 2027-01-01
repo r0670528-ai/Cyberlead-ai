@@ -11,8 +11,11 @@ const validKey = /^CL-(?:PRO|AGENCY)-[a-zA-Z0-9_-]{24,128}$/;
 // Separate high-entropy web keys. Never log the body or receive any CSV data.
 export const handler = async event => {
   if (event.httpMethod !== 'POST') return response(405);
-  const type = event.headers?.['content-type'] || event.headers?.['Content-Type'] || '';
-  if (!/^application\/json(?:;|$)/i.test(type)) return response(415);
+  const types = Object.entries(event.headers ?? {}).filter(([name]) => name.toLowerCase() === 'content-type');
+  const type = types[0]?.[1];
+  if (types.length !== 1 || typeof type !== 'string' || type.split(';',1)[0].trim().toLowerCase() !== 'application/json') {
+    return response(415);
+  }
   if (event.isBase64Encoded || typeof event.body !== 'string' || event.body.length > 200) return response(400);
   let key;
   try {

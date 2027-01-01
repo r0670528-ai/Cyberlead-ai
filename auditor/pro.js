@@ -283,6 +283,7 @@
       } catch { status('pace-status','Session only. Browser storage unavailable.',true); }
     }
     renderPlanner();
+    updateDiagnostics();
     simulate();
   }
   for(const field of plannerInputs) {

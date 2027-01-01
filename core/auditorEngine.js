@@ -122,7 +122,7 @@ const Audit = (() => {
   function cleanFirst(value) {
     value = cleanText(value);
     if (value !== value.toUpperCase() && value !== value.toLowerCase()) return value;
-    return value.toLowerCase().replace(/(^|[\s.'’\-])\p{L}/gu, (letter) => letter.toUpperCase());
+    return value.toLowerCase().replace(/(^|[\s.'’\u2010\u2011\-])\p{L}/gu, (letter) => letter.toUpperCase());
   }
 
   function evidenceIssues(data, report) {
@@ -250,7 +250,7 @@ const Audit = (() => {
       if (row.stale) row.reasons.push((row.bounceDate ? 'Bounce record older than ' : 'Verification older than ') + policy.staleDays + ' days');
       if (Object.entries(data).some(([key, value]) => ['first','last','company','title','website'].includes(key) &&
           (/[{}]/.test(value) || (value && !validFallback(value))))) row.reasons.push('Invalid fallback or unresolved field');
-      const namePattern = /^\p{L}[\p{L}\p{M}]*(?:[\s.'’\-]+\p{L}[\p{L}\p{M}]*)*\.?$/u;
+      const namePattern = /^\p{L}[\p{L}\p{M}]*(?:[\s.'’\u2010\u2011\-]+\p{L}[\p{L}\p{M}]*)*\.?$/u;
       if (!namePattern.test(data.first) || /^(unknown|none|null|first name|test)$/i.test(data.first)) row.reasons.push('First name needs verification');
       if (!companyValid) row.reasons.push('Company name needs verification');
       if (parsedWebsite && !websiteDomain) row.reasons.push('Deliverability Typo Guard: company domain needs verification');
