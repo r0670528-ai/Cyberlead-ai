@@ -4,6 +4,7 @@ const seedInputs = ['seed-google', 'seed-microsoft', 'seed-yandex'].map(byId);
 const warmInputs = ['warm-active', 'warm-pause', 'warm-last', 'warm-target', 'warm-bounce'].map(byId);
 const copyInput = byId('shield-copy');
 let copyReport = null;
+let inspectedIndex = null;
 let pilotApproved = false;
 let agencyLogo = '';
 
@@ -118,14 +119,17 @@ function updateDiagnostics() {
   }));
 }
 
-function changedCopy() {
+function changedCopy(sourceIndex = null) {
+  inspectedIndex = sourceIndex;
   resetSeeds();
   byId('spin-result').hidden = true;
+  byId('spin-output').value = '';
+  status('spin-status', '');
   showCopyReport();
   globalThis.refreshSnippet?.();
   updateDiagnostics();
 }
-copyInput.addEventListener('input', changedCopy);
+copyInput.addEventListener('input', () => changedCopy());
 byId('dry-template').addEventListener('input',()=>{ resetSeeds(); updateDiagnostics(); });
 byId('shield-sample').addEventListener('click', () => {
   copyInput.value = 'Hi Riley,\n\nQuick question: would you be open to a quick chat? We can offer a free audit and guarantee a 100% improvement.\n\nThanks,\nAlex';
@@ -348,7 +352,18 @@ byId('report-print').addEventListener('click', () => {
   else popup.print();
 });
 
-globalThis.refreshV25 = () => { updateDiagnostics(); refreshAgency(); globalThis.refreshPro?.(); };
+globalThis.refreshV25 = () => {
+  // Manually edited drafts belong to the workspace. Imported copy belongs to its source row.
+  const source = state.rows[inspectedIndex];
+  // A textarea normalizes CRLF on assignment, even when the CSV preserves it.
+  if (inspectedIndex !== null && (!source || source.status === 'Excluded' ||
+      source.data.opener.replace(/\r\n?/g, '\n') !== copyInput.value)) {
+    copyInput.value = '';
+    changedCopy();
+  } else updateDiagnostics();
+  refreshAgency();
+  globalThis.refreshPro?.();
+};
 for (const id of ['roi-credit', 'roi-cost']) byId(id).addEventListener('input', renderEstimate);
 byId('provider-filter').addEventListener('change', globalThis.refreshV25);
 renderEstimate();

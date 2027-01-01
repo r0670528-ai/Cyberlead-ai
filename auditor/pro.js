@@ -175,7 +175,7 @@
   byId('open-next').onclick = () => selectOpener(cursor + 1);
   byId('inspect-opener').onclick = () => {
     copyInput.value = openers[cursor].data.opener;
-    changedCopy();
+    changedCopy(openers[cursor].index);
     copyInput.focus();
   };
   function snippet() {

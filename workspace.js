@@ -58,6 +58,7 @@ function resetWorkspaceImport() {
   byId('dry-output').replaceChildren();
   byId('provider-filter').value = '';
   status('mx-status', '');
+  status('sample-status', '');
 }
 
 function renderWorkspaceState() {
@@ -358,7 +359,6 @@ function selectWorkspace(id) {
   status('pace-status', '');
   globalThis.lastSendingAudit = null;
   byId('dry-template').value = byId('snippet-subject').value = copyInput.value = '';
-  byId('spin-output').value = '';
   changedCopy();
   stopJob++;
   state.pastedStop = entries;
@@ -467,9 +467,6 @@ async function compareFile(file) {
 }
 
 function refreshPlatform() {
-  const name = PLATFORM_NAMES[byId('platform').value];
-  const provider = byId('provider-filter').value;
-  document.querySelector('[data-export="instantly"]').textContent = 'Export for ' + name + (provider ? ' · ' + provider : ' (Campaign Ready CSV)');
   updateExportButtons();
   renderPlanner();
   renderWorkspaceState();

@@ -79,6 +79,18 @@ const form = byId('order-form');
 const address = 'info@cyberleadai.com';
 const draftButton = form.querySelector('[type="submit"]');
 let selectedPlan;
+let copyRevision = 0;
+const fallback = byId('order-copy');
+
+function clearOrderCopy() {
+  copyRevision++;
+  fallback.hidden = true;
+  fallback.value = '';
+  byId('order-status').textContent = '';
+}
+
+form.addEventListener('input', clearOrderCopy);
+form.addEventListener('reset', clearOrderCopy);
 
 function body() {
   const fields = new FormData(form);
@@ -104,8 +116,6 @@ for (const button of document.querySelectorAll('[data-order]')) {
       : 'Choose a payment method. We’ll confirm your order and send payment instructions by email.';
     draftButton.textContent = free ? 'Open email request' : 'Request invoice by email';
     byId('order-plan').textContent = selectedPlan === 'pilot' ? 'Please include an industry, target role, and region.' : '';
-    byId('order-status').textContent = '';
-    byId('order-copy').hidden = true;
     order.showModal();
   });
 }
@@ -115,15 +125,18 @@ form.addEventListener('submit', (event) => {
   event.preventDefault();
   location.href = 'mailto:' + address + '?subject=' + encodeURIComponent('CyberLead AI — ' + plans[selectedPlan]) +
     '&body=' + encodeURIComponent(body());
-  byId('order-status').textContent = 'Email draft opened. Send it from your email app to submit the request.';
+  byId('order-status').textContent = 'Send the draft from your email app. If it didn’t open, copy the request and email it to us.';
 });
 byId('copy-order').addEventListener('click', async () => {
+  clearOrderCopy();
+  const revision = copyRevision;
   const value = 'To: ' + address + '\n\n' + body();
   try {
     await navigator.clipboard.writeText(value);
+    if (revision !== copyRevision || !order.open) return;
     byId('order-status').textContent = 'Email and request copied.';
   } catch {
-    const fallback = byId('order-copy');
+    if (revision !== copyRevision || !order.open) return;
     fallback.value = value;
     fallback.hidden = false;
     fallback.select();

@@ -488,6 +488,10 @@ function renderPreview() {
 }
 
 function updateExportButtons() {
+  // A new import clears the provider without firing a select change event.
+  const name = PLATFORM_NAMES[byId('platform').value];
+  const provider = byId('provider-filter').value;
+  document.querySelector('[data-export="instantly"]').textContent = 'Export for ' + name + (provider ? ' · ' + provider : ' (Campaign Ready CSV)');
   byId('export-plan').hidden = proTools();
   byId('claygent-toggle').disabled = !proTools();
   const companies = byId('company-only').checked && state.rows.some((row) => row.status === 'Manual Review' && row.websiteDomain && row.companyValid);

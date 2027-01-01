@@ -160,7 +160,42 @@ try {
   await order.goto(root+await el('#plan-actions a').getAttribute('href'));
   await order.locator('#order[open]').waitFor();
   assert.match(await order.locator('#order-title').textContent(),/Pro/);
+  // Simulate denied clipboard access. No real clipboard or mail client is used.
+  await order.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
+    writeText:async()=>{throw new Error('Clipboard unavailable')}
+  }}));
+  const orderCopy=order.locator('#order-copy');
+  await order.locator('#order-name').fill('Casey');
+  await order.locator('#order-email').fill('order@client.example');
+  await order.locator('#copy-order').click();
+  assert.match(await orderCopy.inputValue(),/Card invoice/);
+  await order.locator('input[name=payment]').last().check();
+  assert(await orderCopy.isHidden());
+  assert.equal(await orderCopy.inputValue(),'');
+  assert.equal(await order.locator('#order-status').textContent(),'');
+  await order.locator('#copy-order').click();
+  assert.match(await orderCopy.inputValue(),/USDT/);
+  await order.locator('#order-email').fill('other@client.example');
+  assert(await orderCopy.isHidden());
+  assert.equal(await orderCopy.inputValue(),'');
+  await order.locator('#copy-order').click();
+  assert.match(await orderCopy.inputValue(),/other@client\.example/);
+  assert.doesNotMatch(await orderCopy.inputValue(),/order@client\.example|Card invoice/);
+  await order.evaluate(()=>navigator.clipboard.writeText=async()=>{});
+  await order.locator('#copy-order').click();
+  assert(await orderCopy.isHidden());
+  assert.equal(await orderCopy.inputValue(),'');
+  assert.match(await order.locator('#order-status').textContent(),/copied/);
+  await order.evaluate(()=>{
+    navigator.clipboard.writeText=()=>new Promise((resolve,reject)=>{window.rejectCopy=reject});
+  });
+  await order.locator('#copy-order').click();
+  await order.locator('#order-name').fill('Casey Updated');
+  await order.evaluate(()=>window.rejectCopy(new Error('Delayed denial')));
+  assert(await orderCopy.isHidden());
+  assert.equal(await orderCopy.inputValue(),'');
   await order.close();
+  console.log('Order fallback cleared after payment, email and clipboard changes');
   const lookedUp = [];
   const resolver='https://cloudflare-dns.com/dns-query*';
   await p.route(resolver,route=>{
@@ -307,6 +342,67 @@ try {
   assert.equal(await el('#access-key').inputValue(),'');
   assert(!await p.evaluate(k=>[localStorage,sessionStorage].some(s=>JSON.stringify(s).includes(k)),key));
   console.log('Starter 500/501, review export, Pro request, activation and key privacy passed');
+  // Imported personalization must not become the next campaign's copy.
+  const sourceCopy='Email,First Name,Company,Email Status,Opener,source_url\n'+
+    'ava@team.example,Ava,Team,valid,Hi Ava,https://team.example/info';
+  const inspectCopy=async()=>{
+    await load(sourceCopy,'1');
+    await open('signal');
+    await click('#inspect-opener');
+    await click('#spin-build');
+    assert.equal(await el('#shield-copy').inputValue(),'Hi Ava');
+    assert.match(await el('#spin-output').inputValue(),/Ava/);
+  };
+  const noImportedCopy=async()=>{
+    assert.equal(await el('#shield-copy').inputValue(),'');
+    assert.equal(await text('#copy-highlight'),'');
+    assert.doesNotMatch(await text('#snippet-body'),/Ava/);
+    assert(await el('#spin-result').isHidden());
+    assert.equal(await el('#spin-output').inputValue(),'');
+  };
+  await load(sourceCopy.replace('Hi Ava','"Hi Ava\r\nHow are you?"'),'1');
+  await open('signal');
+  await click('#inspect-opener');
+  await open('export');
+  await el('#platform').selectOption('universal');
+  assert.equal(await el('#shield-copy').inputValue(),'Hi Ava\nHow are you?');
+  await el('#platform').selectOption('instantly');
+  await inspectCopy();
+  await open('agency-tools');
+  await file('#review-sample');
+  await waitText('#sample-status','sampled');
+  await load(batch(1).replace('Ava','Ben'),'1');
+  await noImportedCopy();
+  assert.equal(await text('#readiness-value'),'60%');
+  assert.equal(await text('#sample-status'),'');
+  await inspectCopy();
+  await open('audit');
+  await upload('#file','Email,Name\n"broken');
+  await waitText('#status','Unclosed quoted field');
+  await noImportedCopy();
+  await inspectCopy();
+  await el('#shield-copy').fill('My own campaign draft');
+  await load(batch(1),'1');
+  assert.equal(await el('#shield-copy').inputValue(),'My own campaign draft');
+  assert.equal(await el('#spin-output').inputValue(),'');
+  await open('signal');
+  await el('#shield-copy').fill('');
+  console.log('CSV replacement and failed imports clear generated copy, preserving manual drafts');
+  const routed='Email,First Name,Company,Email Status,MX Host\n'+
+    'leo@sun.example,Leo,Sun,valid,aspmx.l.google.com\nanna@co.example,Anna,Northwind,valid,tenant.mail.protection.outlook.com';
+  await load(routed,'2');
+  await open('export');
+  await el('#platform').selectOption('smartlead');
+  await el('#provider-filter').selectOption({label:'Google Workspace'});
+  assert.equal(await text(campaign),'Export for Smartlead · Google Workspace');
+  assert.deepEqual(CSV.parse(await file(campaign)).data.slice(1).map(row=>row[0]),['leo@sun.example']);
+  await load(routed.replace('leo@','mark@'),'2');
+  await open('export');
+  assert.equal(await el('#provider-filter').inputValue(),'');
+  assert.equal(await text(campaign),'Export for Smartlead (Campaign Ready CSV)');
+  assert.equal(await text('#export-count'),'2 Ready for Smartlead');
+  assert.deepEqual(CSV.parse(await file(campaign)).data.slice(1).map(row=>row[0]),['mark@sun.example','anna@co.example']);
+  console.log('Provider label, count and downloaded rows match after replacing a CSV');
   await load(CSV.unparse(table),'14');
   const consentCounts='1 Ready · 4 Manual Review · 9 Excluded';
   assert.equal(await text('#segment-count'),consentCounts);
