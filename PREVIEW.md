@@ -6,7 +6,7 @@ Run `npm run build` to copy the public files listed in `static-files.js` into `d
 
 - `/` contains the Ember Sentinel scene, a three-row interactive audit, pricing requests and the lead offer.
 - `/auditor` contains CSV Audit, Inbox & Spam, and Agency Tools. Use “Load Sample CSV” to try Pro tools with fictional leads. Uploading another file restores your actual access level.
-- `core/auditorEngine.js` exports CSV parsing, segmentation, exports, Clay estimation and DNS evaluation. The existing Telegram and Slack function adapter uses the same DNS evaluation with its native Node resolver and legacy SPF policy.
+- `core/auditorEngine.js` exports CSV parsing, segmentation, exports, Clay estimation and DNS evaluation. The existing Telegram and Slack function adapter uses the same DNS evaluation with its native Node resolver and the same SPF policy.
 
 ## Consent and verification
 
@@ -20,9 +20,9 @@ Boolean results such as Email Valid, Deliverable or Emailable must agree with th
 
 Notes, tags, list names, stages and reply outcomes are scanned for denial and risk terms after normalizing punctuation and case. Explicit status columns also require an allowed value. FALSE in an email permission column counts as an opt-out.
 
-An SPF record with a malformed term (for example a space inside `include:`) or a DMARC record with an unusable `rua` or `ruf` address needs review and does not pass sender approval. The check covers syntax only. It counts direct SPF lookup terms against the limit of 10 but does not resolve nested includes.
+An SPF record with a malformed term (for example a space inside `include:`) or a DMARC record with an unusable `rua` or `ruf` address needs review and does not pass sender approval. The check covers syntax only. It counts static includes and redirects recursively against a shared lookup budget of 10.
 
-Launch Readiness averages points across all imported rows. Each Ready row earns 60 points for passing the audit, 25 for successful live recipient MX and 15 for clean populated copy, including opener, subject and template checks. Pending exports or an active hold set the score to zero. The separate Flight Score measures the Ready share.
+Launch Readiness averages points across all imported rows. Each Ready row earns 45 points for hygiene, 15 for mailbox evidence, 25 for successful live recipient MX and 15 for clean populated copy, including opener, subject and template checks. Pending exports or an active hold set the score to zero. The separate Flight Score measures the Ready share.
 
 ## Function configuration
 

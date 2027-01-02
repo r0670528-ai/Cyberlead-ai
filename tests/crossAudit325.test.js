@@ -448,3 +448,53 @@ test('Mock delivery failures keep private fixtures out of webhook replies and co
   const output=JSON.stringify([tg,relay,chat,logs]);
   for(const marker of [secret,email,signature,'Synthetic upstream failure']) assert(!output.includes(marker));
 });
+
+test('CRM permission withdrawals and complaint timestamps veto all campaign formats',()=>{
+  const flags=['Consent Revoked','Email Consent Withdrawn','Email Consent Denied','Opt-in revoked',
+    'HubSpot Marketing Permission Refused','No email consent','Consent Withdrawal Date','ESP suppression',
+    'Abuse Complaint','Marked as spam on','Reported as spam at'];
+  for(const name of flags) {
+    for(const strictVerification of [false,true]) {
+      const rows=audit([
+        lead(1,{[name]:/date| on| at/i.test(name)?'2026-01-21':'TRUE','Contact ID':'linked'}),
+        lead(2,{[name]:'','Contact ID':'linked'}),
+        lead(3,{[name]:'FALSE'}),lead(4,{[name]:'0'}),lead(5,{[name]:''})
+      ],{strictVerification},[],map=>{A.setMapping(map,'verification',-1);A.setMapping(map,'id',-1);});
+      assert.deepEqual(rows.map(row=>row.status),['Excluded','Excluded','Ready','Ready','Ready'],name);
+      if (/complaint|spam/i.test(name)) assert(rows[0].signals.complaint,name);
+      else assert(rows[0].consentBlocked,name);
+      onlyAllowed(rows,[3,4,5]);
+    }
+  }
+});
+test('CRM labels recognize withdrawn email permission without conflating other channels',()=>{
+  for(const label of ['Consent denied','Opt-in withdrawn','Not opted in','Permission revoked',
+    'Revoked consent','No email consent','EmailConsentRevoked','Consent declined','Customer consent withdrawn yesterday']) {
+    const rows=audit([lead(1,{Tags:'VIP; '+label,'Email 2':lead(2).Email}),lead(2),lead(3)]);
+    assert(rows[0].consentBlocked && rows[1].consentBlocked,label);
+    onlyAllowed(rows,[3]);
+  }
+  for(const fields of [{'SMS Consent Revoked':'TRUE'},{'Phone Permission Denied':'TRUE'},
+    {Tags:'Opted in'},{Tags:'Consent not withdrawn'},{Tags:'Consent given'},{Tags:'SMS consent denied'}]) {
+    onlyAllowed(audit([lead(1,fields)]),[1]);
+  }
+});
+test('Both worker uploads withhold withdrawn permission and complaint domains before MX',async t=>{
+  env(t,{CYBERLEAD_BOT_SUPPRESSION:''});
+  const domains=[];
+  t.mock.method(Resolver.prototype,'resolveMx',async d=>{domains.push(d);return [{priority:1,exchange:'mx.example'}]});
+  const entries=[lead(1,{'Consent Revoked':'TRUE'}),lead(2,{'Abuse Complaint':'TRUE'}),lead(3,{Tags:'Not opted in'}),lead(4)];
+  const result=await auditCSV(A.CSV.unparse(table(entries),{delimiter:';'}),'Free');
+  assert.deepEqual(domains,['team4.example']);
+  assert.equal(result.files.length,2);
+  for(const file of result.files) assert.deepEqual(A.CSV.parse(file.bytes.toString()).data.slice(1).map(row=>row[0]),[lead(4).Email]);
+});
+
+test('Negative mailbox assertions cannot be overridden by a valid status beside them',()=>{
+  for (const [field,status] of [['Email Unverified','Manual Review'],['Not verified','Manual Review'],
+    ['Has unverified email','Manual Review'],['Is not deliverable','Excluded'],['Email not valid','Excluded']]) {
+    const rows=audit([lead(1,{[field]:'true'}),lead(2,{[field]:'no'}),lead(3,{[field]:'0'})]);
+    assert.deepEqual(rows.map(row=>row.status),[status,'Ready','Ready'],field);
+    onlyAllowed(rows,[2,3]);
+  }
+});

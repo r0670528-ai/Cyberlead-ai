@@ -306,10 +306,13 @@ byId('agency-logo').addEventListener('change', (event) => {
   }
   const reader = new FileReader();
   reader.onload = () => {
-    if (event.target.files[0] === file) agencyLogo = reader.result;
+    if (event.target.files[0] !== file) return;
+    agencyLogo = reader.result;
     status('report-status', 'Logo ready for the client report.');
   };
-  reader.onerror = () => status('report-status', 'The logo could not be read.', true);
+  reader.onerror = () => {
+    if (event.target.files[0] === file) status('report-status', 'The logo could not be read.', true);
+  };
   reader.readAsDataURL(file);
 });
 

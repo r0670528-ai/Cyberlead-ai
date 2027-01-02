@@ -178,6 +178,8 @@ export const handler = async (event, context) => {
   if (!matchesSecret(TELEGRAM_WEBHOOK_SECRET?.trim(), suppliedSecret)) {
     return json(403, false);
   }
+  // Webhooks contain metadata only. File bytes have their own bounded download.
+  if (typeof event.body === 'string' && Buffer.byteLength(event.body)>1024*1024) return json(413,false);
   let update;
   try {
     const body = event.isBase64Encoded ? Buffer.from(event.body, 'base64') : event.body;

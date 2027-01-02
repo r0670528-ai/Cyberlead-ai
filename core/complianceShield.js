@@ -103,6 +103,9 @@ const clearLabel = /^(?:(?:not|no|never)(?:a|on|in|onthe)?(?:unsubscribe[d]?|uns
 // joining words. Keep explicit commands, including spaced and CRM spellings.
 const stopCommand = /(?:^| )(?:(?:please|pls)?(?:stop|dont|do *not)|(?:s *t *o *p|d *o *n *(?:o *)?t)(?: |$))/;
 const stopTag = /(?:stop|dont|donot)(?:contact|email|mail|send|outreach|notif|write)/;
+// A revoked permission can be reported either as a Boolean CRM column or
+// as its own tag. Keep the scope anchored to avoid consuming SMS-only flags.
+const permissionVeto = /^(?:(?:consent|permission|optin)(?:revoked|withdrawn|withdrawal|denied|refused|declined)|(?:revoked|withdrawn|denied)(?:email)?(?:consent|permission)|no(?:email|marketing)?(?:consent|permission)|notoptedin)(?:at|on|date|today|yesterday|\d+)?$/;
 const refusal = /^(?:nocontact|noemail|objectionto(?:direct)?marketing|stoplist|stopped|pleasestop)$/;
 function riskLabels(value) {
   const text = statusText(value).replace(/[\u200B-\u200D\uFEFF'’]/gu,'');
@@ -118,7 +121,8 @@ function riskLabels(value) {
       else risk ||= token;
       continue;
     }
-    if (refusal.test(token) || stopTag.test(part) || stopCommand.test(part.replace(/\bone stop shop\b/g,' ')) ||
+    if (refusal.test(token) || permissionVeto.test(token.replace(scope,'')) ||
+        stopTag.test(part) || stopCommand.test(part.replace(/\bone stop shop\b/g,' ')) ||
         /unsub|opt(?:ed)?out|remov|takemeoff|blacklist|suppres|отпис|неписать|несвязыв|небеспокои|неконтакт|отказотрассыл/.test(token) ||
         /(?:^| )dnc(?: |$)/.test(part)) consent = 'unsubscribed';
     if (/spamtrap/.test(token)) risk ||= 'spamtrap';
@@ -136,7 +140,7 @@ function riskLabels(value) {
 
 // Columns outside the known schemas can still carry a denial. A complete label
 // excludes the contact. A denial inside longer text only requires review.
-const denialHint = /objection|no[\s_-]*(?:contact|email)|stop|remov|unsub|opt|not|n[’']t|dnc|dne|suppres|invalid|undeliver|bounce|spam|abuse|complain|block|blacklist|dispos|mailbox|role|withdrawn|revoked|отпис|не\s/i;
+const denialHint = /consent|permission|objection|no[\s_-]*(?:contact|email)|stop|remov|unsub|opt|not|n[’']t|dnc|dne|suppres|invalid|undeliver|bounce|spam|abuse|complain|block|blacklist|dispos|mailbox|role|withdrawn|revoked|отпис|не\s/i;
 const denialPhrase = /unsubscrib|\bopt(?:ed|ing)?[\s_-]*out\b|\b(?:do[\s_-]*not|don[’']?t)[\s_-]*(?:contact|e?-?mail)|отпис|не\s+(?:писать|беспокоить|связываться)/iu;
 const unscanned = /phone|mobile|sms|call|whatsapp|url|link|website|domain|name|company|title|address|city|country|street|opener|icebreaker|personali[sz]|firstline|openingline|subject|snippet|template|message|body|keyword|technolog|industry/;
 const identity = new Set(['email','emails','first','last','surname','account','organization','employer','position','role','headline','id']);
@@ -148,7 +152,8 @@ function strayDenial(value) {
     const token = part.replaceAll(' ','');
     if (!token || denied(part) || clearLabel.test(token)) continue;
     if (negative.has(token)) return { veto:token };
-    if (refusal.test(token) || /^(?:stop|stopsending|removeme|stopemailingme)$/.test(token)) return { veto:'unsubscribed' };
+    if (refusal.test(token) || permissionVeto.test(token.replace(scope,'')) ||
+        /^(?:stop|stopsending|removeme|stopemailingme)$/.test(token)) return { veto:'unsubscribed' };
     if (withdrawn.has(token) || /^(?:отписан[аоы]?|отписал(?:ся|ась|ись)|отписка|неписать|несвязываться)$/u.test(token)) return { veto:'unsubscribed' };
     if (denialPhrase.test(raw)) review = true;
   }
@@ -166,6 +171,7 @@ function consentKind(flag, header) {
   const core = flag.replace(scope, '');
   // Links appear on every row, and phone or SMS preferences are not email consent.
   if (/(?:url|link|token|page|count|rate)s?$|sms|phone|call|whatsapp/.test(core)) return '';
+  if (permissionVeto.test(core) || /^espsuppres(?:sion|sed)$/.test(core)) return 'out';
   if (/^(?:unsubscrib|optedout|optout|donot|dont|noemail|nocontact|notsubscribed|suppres|blacklist|blocklist|denylist|removefrom|stopsending|stopemail)/.test(core)) return 'out';
   if (/^(?:exclud(?:e|ed)from|blockedfrom)(?:all)?(?:marketing)?emails?/.test(core)) return 'out';
   if (/(?:optout|optedout|unsubscribed?|donotcontact|donotemail|donotmail)$/.test(core)) return 'out';
@@ -238,7 +244,7 @@ export function safetyColumns(headers) {
       result.bounceFlags.push(i);
       return;
     }
-    if (['spamtrap','abuse','spamcomplaint','complained'].includes(flag) || /^(?:spam)?complain(?:t|ed)(?:at|on|date)$|^(?:markedas|reported(?:as)?)spam$/.test(flag)) result.complaints.push(i);
+    if (['spamtrap','abuse'].includes(flag) || /^(?:(?:spam|abuse)?complain(?:t|ed)|(?:markedas|reported(?:as)?)spam)(?:at|on|date)?$/.test(flag)) result.complaints.push(i);
     const consent = consentKind(flag, header);
     const knownCatchAll = catchAllToken(flag.replace(/^domain(?:is)?/,'').replace(/(?:email|mailbox|address)$/,'')) || flag === 'allaccepting';
     if (consent === 'in') {
@@ -247,6 +253,8 @@ export function safetyColumns(headers) {
     }
     else if (consent === 'out' || /^unsubscribed?reason$/.test(flag) || /^(?:unsubscribed?|optedout|optout)(?:at|date)$/.test(flag) ||
       (negative.has(flag) && consentVeto.test(flag))) result.consentFlags.push(i);
+    else if (/^(?:has)?(?:unverified|notverified)(?:email|address)?$/.test(flag)) result.risks.push(i);
+    else if (/^not(?:valid|deliverable)(?:email|address)?$/.test(flag)) result.flags.push(i);
     else if (/^(?:is|has|work|primary|contact|email|address|domain|mailbox|delivery|deliverability|verification)*(?:risk|risky)(?:email|level|score|rating|flag|type|address)?$/.test(key)) result.risks.push(i);
     else if (/^(?:is|has|email|address|mailbox)*(?:disposable|spamtrap|rolebased|abuse|invalid)(?:emails?|address|domain|mailbox|flag|detected)$/.test(key)) result.flags.push(i);
     else if (negative.has(key) || negative.has(flag) || /^isrole(?:email|address|mailbox)?$/.test(source)) result.flags.push(i);

@@ -352,7 +352,16 @@ function selectWorkspace(id) {
   state.workspaceError = false;
   status('storage-warning', '');
   profileId = id;
-  byId('warm-bounce').value = byId('shield-bounce').value = '';
+  // Report branding, costing and live mailbox data belong to this session's
+  // client. Never use another client's assumptions as the next profile's defaults.
+  for (const key of ['warm-active','warm-pause','warm-last','warm-target','warm-bounce','shield-bounce',
+    'sim-raw','sim-catch','roi-credit','roi-cost','agency-brand']) {
+    const field = byId(key);
+    field.value = field.defaultValue;
+  }
+  byId('agency-logo').value = '';
+  agencyLogo = '';
+  status('report-status', '');
   byId('dns-domain').value = '';
   byId('dns-results').replaceChildren();
   status('dns-status', '');

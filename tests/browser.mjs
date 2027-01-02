@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { CSV } from '../core/auditorEngine.js';
+import { agencyFlow } from './agency-flow.mjs';
 import { table, control } from './consentCases.js';
 
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -54,6 +55,11 @@ try {
     const req=r.request();
     const url=new URL(req.url());
     if (url.protocol==='blob:' || url.protocol==='data:') return r.continue();
+    const metadata = decodeURIComponent(url.href)+' '+JSON.stringify(req.headers());
+    if ([key,'ok@control.example','opt@bad.example','lea@spring.example','Private Alpha copy','order@client.example'].some(v=>metadata.includes(v))) {
+      errors.push('Private fixture in request metadata');
+      return r.abort();
+    }
     if (url.origin!==root) { errors.push('Unexpected request to '+url.origin);return r.abort(); }
     if (req.method()!=='GET') requests.push([url.pathname,req.postData()]);
     if(hud && url.pathname==='/.netlify/scripts/hud'){
@@ -108,6 +114,8 @@ try {
         assert.equal(await el('meta[name=robots][content*=noindex]').count(),0);
         if (width <= 390) {
           await p.waitForFunction(()=>!document.querySelector('[data-turn]').disabled);
+          assert(await p.evaluate(()=>document.querySelector('.controls').getBoundingClientRect().bottom <=
+            document.querySelector('.stage').getBoundingClientRect().top + 1),'Controls must not cover Ember');
           const base = width===390 ? 0 : await el('.controls').evaluate(e=>{
             const rect=e.getBoundingClientRect();
             return Math.max(0,rect.bottom+scrollY-innerHeight+132);
@@ -194,6 +202,24 @@ try {
   await order.evaluate(()=>window.rejectCopy(new Error('Delayed denial')));
   assert(await orderCopy.isHidden());
   assert.equal(await orderCopy.inputValue(),'');
+  await order.evaluate(()=>navigator.clipboard.writeText=async value=>{ window.copiedOrder=value; });
+  for (const [plan,price] of [['leads','$99'],['launch','$249'],['pilot','Free audit'],['pro','$19']]){
+    await order.locator('#close-order').click();
+    await order.locator('[data-order="'+plan+'"]').click();
+    assert.equal(await order.locator('#order-email').inputValue(),'');
+    assert.equal(await order.locator('#payment-choice').isHidden(),plan==='pilot');
+    await order.locator('#order-name').fill('Casey');
+    await order.locator('#order-email').fill('order@client.example');
+    await order.locator('#copy-order').click();
+    const draft=await order.evaluate(()=>window.copiedOrder);
+    assert(draft.startsWith('To: info@cyberleadai.com') && draft.includes(price));
+    assert.equal(draft.includes('Payment method: Card invoice'),plan!=='pilot');
+  }
+  await order.locator('#close-order').click();
+  await order.locator('#demo-fix').click();
+  assert.match(await order.locator('#demo-estimate').textContent(),/2 of 3 Ready/);
+  await order.locator('#demo-reset').click();
+  assert.match(await order.locator('#demo-estimate').textContent(),/1 of 3 Ready/);
   await order.close();
   console.log('Order fallback cleared after payment, email and clipboard changes');
   const lookedUp = [];
@@ -293,6 +319,11 @@ try {
     assert.match(await text('#flight-text'),ok?/PRE-FLIGHT CHECKED/:/HOLD/);
   };
   await approval(true);
+  await open('agency-tools');
+  await click('#proof-build');
+  const proof=await file('#proof-save');
+  assert.match(proof,/CL-FP-[0-9A-Z]{4}/);
+  assert.doesNotMatch(proof,/ok@co0\.example/);
   await open('launch');
   await el('#daily-limit').fill('200');
   await approval(false);
@@ -420,7 +451,42 @@ try {
     const {leads}=JSON.parse(await file('#local-json'));
     assert.deepEqual(leads.map(lead=>lead.email??lead.Email),[control[0]],platform);
   }
-  console.log('All 10 consent cases held with ignored mappings. Six CSV and six JSON files contain only the control');
+  // A fresh mapping restores person URLs for the two LinkedIn integrations.
+  await load(CSV.unparse(table),'14');
+  await open('audit');
+  if(!await el('#map-linkedin').isVisible()) await click('#mapping-fold summary');
+  await el('#map-linkedin').selectOption(String(table[0].indexOf('LinkedIn URL')));
+  await open('export');
+  for(const [platform,column] of [['heyreach','profileUrl'],['expandi','profile_link']]){
+    await el('#platform').selectOption(platform);
+    const csv=CSV.parse(await file(campaign)).data;
+    assert.equal(csv[0][0],column);
+    assert.deepEqual(csv.slice(1).map(row=>row[0]),['https://www.linkedin.com/in/lea-0']);
+    const {leads}=JSON.parse(await file('#local-json'));
+    assert.deepEqual(leads.map(row=>row[column]),['https://www.linkedin.com/in/lea-0']);
+    assert(!JSON.stringify(leads).includes('@'));
+  }
+  await el('#platform').selectOption('instantly');
+  await el('#company-only').check();
+  const enrichment=CSV.parse(await file('[data-export="clay"]')).data;
+  const companies=enrichment.slice(1).filter(row=>row.at(-1)==='Company');
+  assert.equal(companies.length,4);
+  for(const row of companies){
+    assert(row[3] && row[4]);
+    assert(row.slice(0,-1).every((value,i)=>i===3 || i===4 || value===''));
+  }
+  await el('#company-only').uncheck();
+  const clay=CSV.parse(await file('[data-export="clay"]')).data;
+  assert.deepEqual(clay.slice(1).map(row=>row[0]),[control[0]]);
+  const pack=await file('#launch-pack');
+  assert(pack.startsWith('PK') && pack.includes('audit-report.txt') && pack.includes(control[0]));
+  assert.doesNotMatch(pack,/lea[1-9]\d*@/);
+  p.once('dialog',d=>d.accept());
+  const held=CSV.parse(await file('[data-export="quarantine"]')).data;
+  assert.deepEqual(held.slice(1).map(row=>row[0]),['lea4@co4.example','lea5@co5.example','lea6@co6.example','lea7@co7.example']);
+  assert.match(held[4].at(-1),/Invalid verification date/);
+  assert.match(await text('#integrity'),/^Quarantine CSV integrity check passed/);
+  console.log('Consent and remapping passed for eight CSV/JSON platforms, Clay, Launch Pack, approval HTML and Quarantine');
   await load(fixture,'6');
   await open('export');
   for(const platform of ['instantly','smartlead','lemlist','reply','woodpecker','universal']){
@@ -521,6 +587,9 @@ try {
   await upload('#file',batch(50001));
   await waitText('#status','at most 50,000');
   assert(await el('#results').isHidden());
+  const agencyPage=await context.newPage();
+  await agencyFlow(agencyPage,root,assert);
+  await agencyPage.close();
   assert.deepEqual(requests.map(([url,body])=>[url,JSON.parse(body).key===key,Object.keys(JSON.parse(body))]),
     Array(2).fill(['/api/web-access',true,['key']]));
   assert.deepEqual(previewSessions,[true,true],'Both activations must preserve the same-origin preview login');

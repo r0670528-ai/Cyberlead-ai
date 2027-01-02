@@ -6,8 +6,18 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Audit your outbound lead list, sending domain, and email copy before launch.">
-<title>CyberLead AI · Outbound Pre-Flight</title>
+<meta name="description" content="Audit outbound CSVs in your browser. Catch opt-outs, duplicates and risky leads before importing into Clay, Instantly or Smartlead. Check up to 500 rows free.">
+<title>CyberLead AI · Outbound CSV Auditor</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="CyberLead AI">
+<meta property="og:title" content="Check your lead CSV before you send">
+<meta property="og:description" content="Catch opt-outs, duplicate leads and broken personalization before your next outbound campaign. Audit up to 500 rows free in your browser.">
+<meta property="og:url" content="https://cyberlead.netlify.app/">
+<meta property="og:image" content="https://cyberlead.netlify.app/og-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CyberLead AI outbound pre-flight and Clay readiness auditor">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 <link rel="preload" href="/assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,8 +29,8 @@
 <section class="shell hero ember-hero"><div class="hero-copy">
   <p class="eyebrow"><span class="signal"></span>OUTBOUND PRE-FLIGHT AUDITOR</p>
   <h1 class="brand-intro"><span>CyberLead <em>AI</em></span><canvas aria-hidden="true"></canvas></h1>
-  <p class="hero-message">Audit before you launch.</p>
-  <p class="hero-description">Catch suppressed contacts, broken personalization, and sending-domain issues before your next campaign.</p><div class="hero-actions"><a class="button primary" href="/auditor">Audit my CSV ↗</a><a class="button secondary" href="#interactive-demo">See a real audit example ↓</a></div><p class="fine hero-platforms">For Clay, Instantly, Smartlead and Lemlist</p></div><div id="ember-sentinel-pro">
+  <p class="hero-message">Check your lead CSV before you send.</p>
+  <p class="hero-description">Catch opt-outs, duplicates and broken personalization. Audit up to 500 rows free in your browser.</p><div class="hero-actions"><a class="button primary" href="/auditor">Audit my CSV ↗</a><a class="button secondary" href="#interactive-demo">See a real audit example ↓</a></div><p class="fine hero-platforms">For Clay, Instantly, Smartlead and Lemlist</p></div><div id="ember-sentinel-pro">
 <section class="model" aria-labelledby="ember-pro-title">
         <div class="model-heading"><h3 id="ember-pro-title">Ember Sentinel</h3><p>Pre-flight demo</p></div>
         <div class="stage">
@@ -63,7 +73,7 @@
 <section class="shell pricing" id="pricing" aria-labelledby="pricing-title">
       <p class="eyebrow">PRICING</p><h2 id="pricing-title">Audits to full launch support.</h2>
       <p class="fine">Try Pro tools with sample data. To use Pro with your CSV, request a web key. Invoices and access keys are sent by email.</p>
-      <p class="fine">Flexible B2B Payment: Card Invoice (USD/EUR) or USDT (TRC-20) • Delivery within 24h</p>
+      <p class="fine">Card invoice (USD/EUR) or USDT (TRC-20) · Confirm scope and delivery time by email before paying.</p>
       <div class="plans pricing-grid">
 
 <article class="plan"><h3>Starter</h3><p class="price">$0 <small>Free</small></p><ul><li>Up to 500 rows per CSV in your browser</li><li>Manual Review and Quarantine CSVs</li></ul><a class="button secondary" href="/auditor">Start free</a></article>
@@ -76,7 +86,7 @@
       </div>
     </section>
 
-<section class="shell lead-magnet product-section" aria-labelledby="lead-title"><div><p class="eyebrow">FIRST CAMPAIGN OFFER</p><h2 id="lead-title">Free audit + 50 verified ICP leads in 24 hours.</h2><p>Share your market and ideal customer profile so we can review the fit and confirm your request.</p></div><button class="button primary" type="button" data-order="pilot">Request the free audit ↗</button></section></main>
+<section class="shell lead-magnet product-section" aria-labelledby="lead-title"><div><p class="eyebrow">FIRST CAMPAIGN OFFER</p><h2 id="lead-title">Free audit + 50 verified ICP leads in 24 hours.</h2><p>The 24-hour window starts when we confirm your request and target profile by email.</p></div><button class="button primary" type="button" data-order="pilot">Request the free audit ↗</button></section></main>
 <footer><div class="shell footer-inner"><a class="site-brand" href="/" aria-label="CyberLead AI home"><img src="/favicon.svg" width="25" height="25" alt="">CyberLead AI</a><div><a href="mailto:info@cyberleadai.com">Contact</a><a href="https://obtainable-lemongrass-784.notion.site/Ruslan-Malalaev-B2B-Outbound-GTM-Automation-Portfolio-424163fa524f805d9c57c69f6f33568d" target="_blank" rel="noopener noreferrer">Case Studies / Portfolio ↗</a><a href="/privacy">Privacy Policy</a><a href="/terms">Terms of Service</a></div></div></footer>
 <dialog id="order" aria-labelledby="order-title">
     <button class="close" type="button" id="close-order" aria-label="Close order form">×</button>
@@ -86,7 +96,7 @@
       <label class="field-label" for="order-name">Name</label><input id="order-name" name="name" autocomplete="name" required maxlength="120">
       <label class="field-label" for="order-email">Work Email</label><input id="order-email" name="email" type="email" autocomplete="email" required maxlength="254">
       <label class="field-label" for="order-notes">Target ICP / Notes</label><textarea id="order-notes" name="notes" rows="4" maxlength="1500" placeholder="Industry, company size, region, or other details"></textarea>
-      <fieldset class="payment-choice" id="payment-choice"><legend>Payment method</legend><label><input type="radio" name="payment" value="Card invoice (USD/EUR)" checked> Card invoice</label><label><input type="radio" name="payment" value="USDT (TRC-20)"> USDT · TRC-20</label></fieldset><p class="fine" id="order-plan"></p><p class="fine">Review our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy#orders" target="_blank" rel="noopener">Privacy Policy</a> before sending your request. Leave client lists and keys out of the notes.</p>
+      <fieldset class="payment-choice" id="payment-choice"><legend>Payment method</legend><label><input type="radio" name="payment" value="Card invoice (USD/EUR)" checked> Card invoice</label><label><input type="radio" name="payment" value="USDT (TRC-20)"> USDT · TRC-20</label></fieldset><p class="fine" id="order-plan"></p><p class="fine">This opens an email draft. Send it to request confirmation. No payment is taken here.</p><p class="fine">Review our <a href="/terms" target="_blank" rel="noopener">Terms of Service</a> and <a href="/privacy#orders" target="_blank" rel="noopener">Privacy Policy</a> before sending your request. Leave client lists and keys out of the notes.</p>
       <div class="dialog-actions"><button class="button primary" type="submit">Request invoice by email</button><button class="button secondary" type="button" id="copy-order">Copy Email &amp; Order Template</button></div>
       <p class="fine" id="order-status" role="status"></p><textarea id="order-copy" aria-label="Request text to copy" readonly hidden></textarea>
     </form>

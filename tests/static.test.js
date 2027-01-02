@@ -85,3 +85,44 @@ test('Terms and privacy ship as linked static pages without scripts or forms',()
     assert(policy.includes(detail),detail);
   }
 });
+
+test('Local landing metadata, navigation destinations and robots rules ship together',()=>{
+  const home=read('index.html');
+  assert.equal(files.get('/robots.txt'),'robots.txt');
+  assert.match(read('robots.txt'),/^Allow: \/\s*$/m);
+  assert.doesNotMatch(home,/noindex/i);
+  assert.match(home,/rel="icon" href="\/favicon.svg"/);
+  for(const name of ['title','description','site_name','url','image','image:alt']) {
+    assert(home.includes('property="og:'+name+'" content="'),name);
+  }
+  assert.match(home,/name="twitter:card" content="summary_large_image"/);
+  const imageURL=new URL(home.match(/property="og:image" content="([^"]+)"/)[1]);
+  const image=readFileSync(new URL('../'+files.get(imageURL.pathname),import.meta.url));
+  assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[1200,630]);
+  for(const route of ['/','/auditor/','/privacy','/terms']) {
+    const page=read(files.get(route));
+    const base=new URL(route,'https://fixture.example');
+    for (const [,tag,value] of page.matchAll(/<(a|link|img|script)\b[^>]*?\s(?:href|src)="([^"]+)"/gi)){
+      const url=new URL(value,base);
+      if(url.origin!==base.origin){
+        assert.equal(tag,'a',value);
+        assert(['https:','mailto:'].includes(url.protocol));
+        continue;
+      }
+      const target=files.get(url.pathname);
+      assert(target,route+' missing '+value);
+      if(url.hash){
+        const fragment=url.hash.slice(1);
+        const html=read(target);
+        const panel=target==='auditor/index.html' && html.includes('data-panel="'+fragment+'"') && html.includes('data-view="'+fragment+'"');
+        assert(panel || html.includes('id="'+fragment+'"'),route+' missing '+url.hash);
+      }
+    }
+  }
+});
+
+test('Web access route has a dedicated Netlify limit and no public CORS',()=>{
+  const redirect=config.split('[[redirects]]').find(rule=>rule.includes('from = "/api/web-access"'));
+  for(const part of ['[redirects.rate_limit]','window_size = 60','window_limit = 12','aggregate_by = ["ip", "domain"]']) assert(redirect.includes(part));
+  assert.doesNotMatch(config,/Access-Control-Allow-Origin\s*=\s*"\*"/i);
+});

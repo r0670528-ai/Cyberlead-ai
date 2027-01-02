@@ -444,7 +444,7 @@ import { brandIntro } from './intro.js';
       });
       fit();
       placeholder.hidden=true;
-      status.textContent='Move your cursor over Ember';
+      status.textContent=matchMedia('(pointer: coarse)').matches ? 'Use the buttons to turn Ember' : 'Move your cursor over Ember';
       sync();schedule();
     }
     import('./vendor/three-0.179.1/three.module.min.js').then(init).catch(unavailable);

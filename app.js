@@ -14,7 +14,7 @@ function enforceLimit(kind, data) {
   if (!permittedExport(kind, data.data.length)) throw Error('Export stopped. Check your plan and reload the original CSV.');
   return data;
 }
-const EXPORT_NAMES = { quarantine: 'Catch-All Quarantine', clay: 'Clay', review: 'Manual Review' };
+const EXPORT_NAMES = { quarantine: 'Quarantine', clay: 'Clay', review: 'Manual Review' };
 const PLATFORM_NAMES = Router.platforms;
 const RULE_CHECKBOXES = ['normalize', 'require-linkedin', 'require-website', 'clean-first', 'clean-company', 'strict-verification'];
 const SAMPLE_HEADERS = ['Person Email', 'Person First Name', 'Person Last Name', 'Company Name', 'Company Website', 'Person LinkedIn URL'];
@@ -736,6 +736,7 @@ byId('activate-form').onsubmit = async event => {
       // Protected Netlify previews require the site's login cookie on this same-origin request.
       redirect:'error', credentials:'same-origin', cache:'no-store', signal:AbortSignal.timeout(8000),
     });
+    if (response.status === 429) return status('access-status','Too many activation requests. Wait a minute before retrying.',true);
     if (response.status === 401) return status('access-status','Your site login is required. Sign in to this preview and retry.',true);
     if (response.status === 403) return status('access-status','Invalid web key. Check your Pro access email.',true);
     const decision = await response.json();

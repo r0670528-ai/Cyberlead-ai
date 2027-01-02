@@ -52,7 +52,7 @@ export function fileMessage(payload) {
 export function verifiedRequest(event) {
   const headers = Object.fromEntries(Object.entries(event.headers ?? {}).map(([key,value])=>[key.toLowerCase(),value]));
   const secret = process.env.SLACK_SIGNING_SECRET?.trim();
-  if (!secret || typeof event.body!=='string') return null;
+  if (!secret || typeof event.body!=='string' || Buffer.byteLength(event.body)>1024*1024) return null;
   const body = event.isBase64Encoded ? Buffer.from(event.body,'base64').toString('utf8') : event.body;
   return signedBySlack(headers,body,secret) ? {body,headers} : null;
 }
@@ -83,7 +83,7 @@ export const handler = async (event, context) => {
   const request = verifiedRequest(event);
   if (!request) return ephemeral('Invalid Slack request signature.',401);
   const {headers,body} = request;
-  const type = headers['content-type']?.split(';')[0].trim().toLowerCase();
+  const type = typeof headers['content-type']==='string' ? headers['content-type'].split(';')[0].trim().toLowerCase() : '';
   if (type==='application/json') {
     let payload;
     try { payload = JSON.parse(body); } catch { return json(400,{ok:false}); }

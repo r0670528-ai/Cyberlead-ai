@@ -209,6 +209,9 @@ test('Telegram and Slack reject missing or incorrect secrets and accept authenti
   assert.equal((await signed(0,'wrong')).statusCode,401);
   assert.equal((await signed(360,secret)).statusCode,401);
   assert.equal((await signed(0,secret)).statusCode,200);
+  const oversized=' '.repeat(1024*1024)+'{}';
+  assert.equal((await signed(0,secret,oversized)).statusCode,401);
+  assert.equal((await telegram({...post({},{'X-Telegram-Bot-Api-Secret-Token':secret}),body:oversized})).statusCode,413);
   setEnv(t,{SLACK_BOT_TOKEN:''});
   const direct = JSON.stringify({type:'event_callback',team_id:'T01',event_id:'Ev01',event:{
     type:'message',channel_type:'im',channel:'D01',user:'U01',files:[{id:'F01'}]}});
@@ -270,4 +273,22 @@ test('Neither a held review file nor a quarantine file can be reimported into a 
       }
     }
   }
+});
+
+test('Web activation counts are bounded by address and expire without exposing identifiers', async t=>{
+  const key='CL-AGENCY-'+randomBytes(13).toString('hex');
+  setEnv(t,{CYBERLEAD_WEB_PRO_KEYS:key});
+  let clock = Date.now();
+  t.mock.method(Date,'now',()=>clock);
+  const check=(ip,input)=>web(post({key:input},{'X-Nf-Client-Connection-Ip':ip}));
+  const client='192.0.2.77';
+  for(let i=0;i<8;i++) assert.equal((await check(client,'short')).statusCode,403);
+  const limited=await check(client,key);
+  assert.equal(limited.statusCode,429);
+  assert.equal(limited.headers['Retry-After'],'60');
+  assert.equal(JSON.parse(limited.body).pro,false);
+  assert(!limited.body.includes(key) && !limited.body.includes(client));
+  assert.equal((await check('2001:db8::1',key)).statusCode,200);
+  clock+=60000;
+  assert.equal((await check(client,key)).statusCode,200);
 });
