@@ -72,6 +72,23 @@ try {
     }
     return r.continue();
   });
+  // Delay the final dependency, just as on a cold long-distance navigation.
+  const cold=await context.newPage();
+  let resume;
+  const paused=new Promise(resolve=>{resume=resolve;});
+  await cold.route('**/auditor/pro.js',async route=>{ await paused; await route.continue(); });
+  await cold.goto(root+'/auditor/',{waitUntil:'domcontentloaded'});
+  await cold.waitForFunction(()=>document.title.startsWith('CSV Hygiene'));
+  assert.equal(await cold.locator('#workspace').getAttribute('aria-busy'),'true');
+  assert(await cold.locator('#workspace').evaluate(node=>node.inert));
+  for (const name of ['sample','choose']) assert(await cold.locator('#'+name).isDisabled());
+  resume();
+  await cold.locator('#sample').click();
+  await cold.waitForFunction(()=>document.querySelector('#segment-count').textContent.includes('12 Ready'));
+  assert(await cold.locator('#choose').isEnabled());
+  assert.equal(await cold.locator('#workspace').getAttribute('aria-busy'),null);
+  await cold.close();
+  console.log('Cold start blocks premature CSV actions and handles the first enabled click');
   const p=await context.newPage();
   const el=id=>p.locator(id);
   const click=id=>el(id).click();

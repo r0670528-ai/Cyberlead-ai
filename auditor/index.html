@@ -13,6 +13,13 @@
 <link rel="stylesheet" href="/assets/ember.css">
 <link rel="stylesheet" href="/auditor/pro.css">
 <link rel="stylesheet" href="/auditor/companion.css">
+<!-- Download the classic scripts in parallel. Bootstrap runs them in dependency order. -->
+<link rel="preload" as="script" href="/qa.js">
+<link rel="preload" as="script" href="/app.js">
+<link rel="preload" as="script" href="/workspace.js">
+<link rel="preload" as="script" href="/auditor/v25.js">
+<link rel="preload" as="script" href="/auditor/shell.js">
+<link rel="preload" as="script" href="/auditor/pro.js">
 <meta name="robots" content="noindex"><script type="module" src="/auditor/bootstrap.js"></script>
 </head>
 <body class="auditor-page" data-mode="guided">
@@ -52,7 +59,8 @@
         <button class="ruleset" id="changelog-open" title="Deliverability Changelog" aria-label="Deliverability Changelog" aria-haspopup="dialog">Ruleset: Updated Dec 2026</button>
       </div>
     </header>
-    <main id="workspace" tabindex="-1">
+    <noscript>Enable JavaScript to audit CSVs locally in your browser.</noscript>
+    <main id="workspace" tabindex="-1" inert aria-busy="true">
       <div class="engine-strip" id="threat-strip" role="status">
         <strong>Threat Level <b id="threat-level">—</b></strong>
         <span id="threat-detail">Load a CSV or check sender DNS.</span>
@@ -90,8 +98,8 @@
           <p id="access-status" role="status" hidden></p>
         </div>
         <div class="drop" id="drop">
-          <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg><h3>Drop your lead CSV here</h3><p>Import an Apollo or Prospeo export, or map your own columns. Starter up to 500 rows · Pro up to 50,000.</p>
-          <div class="actions"><button class="button primary" type="button" id="choose">Choose CSV</button><button class="button secondary" type="button" id="sample">Load Sample CSV</button><span class="fine">Sample includes Pro tools</span><button class="button secondary" type="button" id="clear-csv" data-imported hidden>Clear CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
+          <svg class="icon upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3M7 8l5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg><h3 id="drop-label">Preparing the CSV auditor…</h3><p>Import an Apollo or Prospeo export, or map your own columns. Starter up to 500 rows · Pro up to 50,000.</p>
+          <div class="actions"><button class="button primary" type="button" id="choose" disabled>Choose CSV</button><button class="button secondary" type="button" id="sample" disabled>Load Sample CSV</button><span class="fine">Sample includes Pro tools</span><button class="button secondary" type="button" id="clear-csv" data-imported hidden>Clear CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
         </div>
         <p class="fine">CSV processing runs 100% in your browser. <a href="/privacy#browser" target="_blank" rel="noopener">How we handle your data ↗</a></p>
         <p id="status" class="status" role="status" hidden></p>
