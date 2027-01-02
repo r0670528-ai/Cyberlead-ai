@@ -9,7 +9,7 @@ const config = await readFile(new URL('./netlify.toml', import.meta.url), 'utf8'
 const section = config.split('[headers.values]')[1].split(/\r?\n\[/)[0];
 const headers = Object.fromEntries([...section.matchAll(/^\s*([\w-]+)\s*=\s*"([^"]+)"\s*$/gm)]
   .map(([, name, value]) => [name,value]));
-const types = { json: 'application/json; charset=utf-8', html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const types = { txt: 'text/plain; charset=utf-8', json: 'application/json; charset=utf-8', html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', svg: 'image/svg+xml', woff2: 'font/woff2' };
 const port = Number(process.env.CYBERLEAD_PREVIEW_PORT || 4185);
 
 export const server = createServer(async (request, response) => {
@@ -41,5 +41,5 @@ export const server = createServer(async (request, response) => {
     }).end(request.method === 'HEAD' ? undefined : data);
   } catch { response.writeHead(404).end('Not found'); }
 }).listen(port, '127.0.0.1', () => {
-  console.log('CyberLead v3.2.4 preview: http://127.0.0.1:' + server.address().port);
+  console.log('CyberLead v3.2.5 preview: http://127.0.0.1:' + server.address().port);
 });

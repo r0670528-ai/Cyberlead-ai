@@ -89,6 +89,18 @@
   border-radius: 12px;
   background: radial-gradient(circle,#f59e0b 5%,#352620 25%,#382a21 45%,#201b17);
 }
+/* On phones, keep the controls in flow above the model so neither the
+   floating HUD nor a sticky toolbar covers the visor at the top of the page. */
+@media (max-width: 760px) {
+  .model { display: flex; flex-direction: column }
+  .stage { order: 1 }
+  .controls { border-top: 0; border-bottom: var(--border) }
+  .control { min-height: 40px; touch-action: manipulation }
+  .stage:has(canvas:not([hidden])) + .controls .motion-status { display: none }
+}
+@media (max-width: 500px) {
+  [data-motion] { width: 40px; min-width: 40px; padding: 0; gap: 0; font-size: 0 }
+}
 @container (max-width: 500px) {
   .data-card { padding: 5px 6px; width: 101px; font-size: 9px }
   .card-dns { left: 6px; top: 6px }

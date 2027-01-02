@@ -4,6 +4,7 @@ const seedInputs = ['seed-google', 'seed-microsoft', 'seed-yandex'].map(byId);
 const warmInputs = ['warm-active', 'warm-pause', 'warm-last', 'warm-target', 'warm-bounce'].map(byId);
 const copyInput = byId('shield-copy');
 let copyReport = null;
+let inspectedIndex = null;
 let pilotApproved = false;
 let agencyLogo = '';
 
@@ -40,15 +41,55 @@ function showCopyReport() {
   }
 }
 
+function pilotPacing() {
+  const plan = campaignPlan();
+  const [activeDays, pauseDays, lastDaily, target] = warmInputs.map(input => input.valueAsNumber);
+  const observed = observedBounce();
+  const warmup = warmInputs.every(input => input.validity.valid) &&
+    SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce: observed ?? 0 });
+  const withinLimit = Boolean(plan.capacity && warmup && plan.dailyLimit <= warmup.limit);
+  // Before the first measurement the score reflects list quality and the
+  // configured target. Pilot approval always needs measured warmup evidence.
+  const hold = !plan.capacity || !warmup || plan.dailyLimit > target || (observed !== null && !withinLimit);
+  return { plan, warmup, target, withinLimit, hold };
+}
+
+function currentReadiness(pacing = pilotPacing()) {
+  const extra = ['dry-template','snippet-subject'].map(id=>byId(id).value.trim()).filter(Boolean);
+  const needsRender = extra.some(text=>/{{|}}/.test(text));
+  const flagged = needsRender ? !dryResults?.clean : extra.some(text=>{
+    const report = SpamShield.analyzeCopy(text);
+    return !report.words || report.score > 0;
+  });
+  const sender = byId('dns-domain').value.trim();
+  const dns = globalThis.lastSendingAudit;
+  const senderHold = sender && (dns?.host !== Audit.domain(sender) || dns?.verdict !== 'ok');
+  return Shield.readiness(state.rows, flagged ? null : copyReport, exportsPaused() || campaignHeld() || senderHold || pacing.hold);
+}
+
 function updateDiagnostics() {
-  const [activeDays, pauseDays, lastDaily, target, maxBounce] = warmInputs.map(({ valueAsNumber }) => valueAsNumber);
-  const warmup = warmInputs.every((input) => input.validity.valid) && SpamShield.warmupReadiness({ activeDays, pauseDays, lastDaily, target, maxBounce: observedBounce() ?? 0 });
+  const pacing = pilotPacing();
+  const { plan, warmup, target } = pacing;
   byId('warm-result').textContent = warmup ? warmup.limit + ' campaign emails per mailbox/day · ' + warmup.label : 'Enter valid warmup values.';
   const seeds = seedInputs.map(({ value }) => value);
   const audit = globalThis.lastSendingAudit;
   const dns = audit?.host === Audit.domain(byId('dns-domain').value.trim()) ? audit : null;
-  const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : campaignRows().length, dns, copy: copyReport, warmup, target, seeds });
+  const result = SpamShield.launchReadiness({ ready: exportsPaused() ? 0 : plan.ready, dns, copy: copyReport, warmup, target, seeds });
   result.checks.push({ label: 'Observed bounce rate below 2%', pass: observedBounce() !== null && !campaignHeld() });
+  const metric = currentReadiness(pacing);
+  result.checks.push(
+    { label: 'Campaign Planner daily limit within warmup guidance', pass: pacing.withinLimit },
+    { label: 'Mailbox evidence for every Ready row', pass: metric.ready > 0 && metric.verified === metric.ready },
+    { label: 'Live MX confirmed for every Ready row', pass: metric.ready > 0 && metric.checked === metric.ready },
+    { label: 'No copy or opener risk triggers', pass: metric.cleanCopy }
+  );
+  byId('readiness-value').textContent = metric.score + '%';
+  byId('readiness').style.setProperty('--ready', metric.score + '%');
+  byId('readiness').title = format(metric.ready) + ' Ready / ' + format(state.rows.length) +
+    ' imported · ' + format(metric.checked) + ' live MX checks passed · ' +
+    (metric.cleanCopy ? 'clean copy' : 'copy missing or flagged') +
+    '. Each Ready row earns 45 points for hygiene, 15 for verification, 25 for live MX and 15 for clean copy. Export holds, invalid pacing, exceeding the target or measured warmup limit, and pending or failed sender checks reset the score.';
+  byId('agency-score').textContent = (state.rows.length ? metric.score : '—') + ' / 100';
   result.approved = result.checks.every(check => check.pass);
   pilotApproved = result.approved;
   byId('approval-help').hidden = pilotApproved;
@@ -78,14 +119,18 @@ function updateDiagnostics() {
   }));
 }
 
-function changedCopy() {
+function changedCopy(sourceIndex = null) {
+  inspectedIndex = sourceIndex;
   resetSeeds();
   byId('spin-result').hidden = true;
+  byId('spin-output').value = '';
+  status('spin-status', '');
   showCopyReport();
   globalThis.refreshSnippet?.();
   updateDiagnostics();
 }
-copyInput.addEventListener('input', changedCopy);
+copyInput.addEventListener('input', () => changedCopy());
+byId('dry-template').addEventListener('input',()=>{ resetSeeds(); updateDiagnostics(); });
 byId('shield-sample').addEventListener('click', () => {
   copyInput.value = 'Hi Riley,\n\nQuick question: would you be open to a quick chat? We can offer a free audit and guarantee a 100% improvement.\n\nThanks,\nAlex';
   changedCopy();
@@ -107,6 +152,8 @@ for (const input of seedInputs) input.addEventListener('change', () => {
 });
 byId('dns-domain').addEventListener('input', () => {
   globalThis.lastSendingAudit = null;
+  byId('dns-results').replaceChildren();
+  status('dns-status','');
   globalThis.renderThreat?.();
   resetSeeds();
   updateDiagnostics();
@@ -119,11 +166,6 @@ function refreshAgency() {
   const { emails, domains } = Audit.suppression(AgencySettings.blocklist);
   byId('agency-block-count').textContent = format(emails.size + domains.size);
   const count = state.rows.length;
-  const score = count ? Shield.flightScore(state.counts?.Ready ?? 0, count) : null;
-  byId('agency-score').textContent = (score ?? '—') + ' / 100';
-  byId('readiness-value').textContent = (score ?? 0) + '%';
-  byId('readiness').style.setProperty('--ready', (score ?? 0) + '%');
-  byId('readiness').title = format(state.counts?.Ready ?? 0) + ' Ready / ' + format(count) + ' audited rows';
   byId('report-download').disabled = byId('report-print').disabled = !count || exportsPaused();
   const ready = campaignRows().length;
   byId('export-count').textContent = format(ready) + ' Ready for ' + PLATFORM_NAMES[byId('platform').value];
@@ -264,17 +306,20 @@ byId('agency-logo').addEventListener('change', (event) => {
   }
   const reader = new FileReader();
   reader.onload = () => {
-    if (event.target.files[0] === file) agencyLogo = reader.result;
+    if (event.target.files[0] !== file) return;
+    agencyLogo = reader.result;
     status('report-status', 'Logo ready for the client report.');
   };
-  reader.onerror = () => status('report-status', 'The logo could not be read.', true);
+  reader.onerror = () => {
+    if (event.target.files[0] === file) status('report-status', 'The logo could not be read.', true);
+  };
   reader.readAsDataURL(file);
 });
 
 function clientReport() {
   const escape = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
   const name = escape(byId('agency-brand').value.trim() || 'Outbound Audit');
-  const score = Shield.flightScore(state.counts.Ready ?? 0, state.rows.length);
+  const {score} = currentReadiness();
   const summary = ['Ready', 'Manual Review', 'Excluded'].map((label) =>
     '<tr><th scope="row">' + label + '</th><td>' + format(state.counts[label] ?? 0) + '</td></tr>').join('');
   const groups = new Map();
@@ -289,7 +334,7 @@ function clientReport() {
     ' · Pre-Flight Report</title><style>body{font:16px/1.5 system-ui;color:#241d17;max-width:760px;margin:40px auto;padding:0 20px}h1{line-height:1.1}h2{margin-top:2rem}header{border-bottom:2px solid #ba670b;padding-bottom:16px}img{max-width:170px;max-height:68px;object-fit:contain}strong{font-size:2rem}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e9ded1;text-align:left;padding:8px}th{font-weight:500}tr{break-inside:avoid}@media print{body{margin:0;padding:0}}</style><header>' +
     (agencyLogo ? '<img src="' + escape(agencyLogo) + '" alt="Agency logo">' : '') + '<p>' + name +
     '</p><h1>Pre-Flight Report</h1><p>' + escape(new Date().toLocaleDateString('en-US')) + '</p></header><main><h2>Audit readiness</h2><p><strong>' +
-    score + '%</strong> · Ready rows divided by all uploaded rows. Readiness measures pre-flight checks.</p><table>' + summary + '</table><h2>Review and exclusion reasons</h2>' +
+    score + '%</strong> · Each Ready row earns 45 points for hygiene, 15 for verification, 25 for live MX and 15 for clean copy. Total divided by all rows. Export holds or a pending or failed sender check reset the score.</p><table>' + summary + '</table><h2>Review and exclusion reasons</h2>' +
     (reasons ? '<table>' + reasons + '</table>' : '<p>No review or exclusion reasons were recorded.</p>') +
     '<h2>Clay model</h2><p>' + escape(byId('estimate').textContent) + '</p><p>' + escape(byId('roi-result').textContent) + '</p></main></html>';
 }
@@ -310,7 +355,18 @@ byId('report-print').addEventListener('click', () => {
   else popup.print();
 });
 
-globalThis.refreshV25 = () => { updateDiagnostics(); refreshAgency(); globalThis.refreshPro?.(); };
+globalThis.refreshV25 = () => {
+  // Manually edited drafts belong to the workspace. Imported copy belongs to its source row.
+  const source = state.rows[inspectedIndex];
+  // A textarea normalizes CRLF on assignment, even when the CSV preserves it.
+  if (inspectedIndex !== null && (!source || source.status === 'Excluded' ||
+      source.data.opener.replace(/\r\n?/g, '\n') !== copyInput.value)) {
+    copyInput.value = '';
+    changedCopy();
+  } else updateDiagnostics();
+  refreshAgency();
+  globalThis.refreshPro?.();
+};
 for (const id of ['roi-credit', 'roi-cost']) byId(id).addEventListener('input', renderEstimate);
 byId('provider-filter').addEventListener('change', globalThis.refreshV25);
 renderEstimate();

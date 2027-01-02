@@ -10,6 +10,7 @@ const HELP = [
   '/order описание задачи — отправить заявку инженеру из личного чата',
   '/dns example.com [селектор DKIM]',
   '/auth ключ лицензии',
+  'Конфиденциальность: https://cyberlead.netlify.app/privacy',
   'Free · 100 строк на файл и 3 проверки текста в сутки (UTC).',
 ].join('\n');
 
@@ -163,20 +164,22 @@ async function handleMessage(message, adminChatId, event, updateId) {
 function json(statusCode, ok) {
   return {
     statusCode,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' },
     body: JSON.stringify({ ok }),
   };
 }
 
 export const handler = async (event, context) => {
-  if (event.httpMethod !== 'POST') return json(200, true);
+  if (event.httpMethod !== 'POST') return json(405, false);
   const { TELEGRAM_BOT_TOKEN, ADMIN_CHAT_ID, TELEGRAM_WEBHOOK_SECRET } = process.env;
-  if (!TELEGRAM_BOT_TOKEN?.trim() || !TELEGRAM_WEBHOOK_SECRET?.trim() || !ADMIN_CHAT_ID?.trim()) return json(503, false);
+  if (!TELEGRAM_BOT_TOKEN?.trim() || !/^[A-Za-z0-9_-]{1,256}$/.test(TELEGRAM_WEBHOOK_SECRET?.trim() || '') || !ADMIN_CHAT_ID?.trim()) return json(503, false);
   const suppliedSecret = Object.entries(event.headers ?? {})
     .find(([name]) => name.toLowerCase() === 'x-telegram-bot-api-secret-token')?.[1];
   if (!matchesSecret(TELEGRAM_WEBHOOK_SECRET?.trim(), suppliedSecret)) {
     return json(403, false);
   }
+  // Webhooks contain metadata only. File bytes have their own bounded download.
+  if (typeof event.body === 'string' && Buffer.byteLength(event.body)>1024*1024) return json(413,false);
   let update;
   try {
     const body = event.isBase64Encoded ? Buffer.from(event.body, 'base64') : event.body;

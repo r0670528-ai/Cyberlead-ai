@@ -37,12 +37,12 @@ test('3.2.3 · CRM opt-out headers exclude true values and accept negative or em
 test('3.2.3 · Withdrawn opt-in fields exclude and CRM stages veto without holding ordinary values',()=>{
   for (const name of ['Subscribed','Email Opt In','Opted In','Marketing Consent','Email Consent','GDPR Consent']) {
     for (const value of ['FALSE','no','нет','withdrawn']) assert(expect({[name]:value},'Excluded').consentBlocked);
-    for (const value of ['TRUE','yes','да','']) expect({[name]:value},'Ready');
+    for (const value of ['TRUE','yes','да','']) expect({[name]:value},name==='Subscribed'?'Manual Review':'Ready');
     expect({[name]:'pending'},'Manual Review');
   }
   for (const name of ['Contact Status','Email Marketing Status','Marketing Status','Stage','Contact Stage']) {
     for (const value of ['Unsubscribed','Do Not Contact','Opted out']) assert(expect({[name]:value},'Excluded').consentBlocked);
-    for (const value of ['New','Active','Customer','Not unsubscribed','']) expect({[name]:value},'Ready');
+    for (const value of ['New','Active','Customer','Not unsubscribed','']) expect({[name]:value},name.endsWith('Status') && value!=='Active'?'Manual Review':'Ready');
     // A CRM stage is never evidence that the mailbox was verified.
     expect({'Email Status':'',[name]:'verified'},'Manual Review');
   }
@@ -115,7 +115,7 @@ test('3.2.3 · Catch-all headers and unclear values never reach a campaign',()=>
   expect({'Email 2':'lea@home.example','Secondary Email Catch-all Status':'Catch-all'},'Ready');
 });
 
-test('3.2.3 · Bots skip an invalid server blocklist entry, keep the valid ones and warn without leaking it',async t=>{
+test('3.2.3 · Bots stop on an invalid suppression entry, warn privately and resume after correction',async t=>{
   const old = process.env.CYBERLEAD_BOT_SUPPRESSION;
   t.after(()=>{ if (old===undefined) delete process.env.CYBERLEAD_BOT_SUPPRESSION; else process.env.CYBERLEAD_BOT_SUPPRESSION=old; });
   t.mock.method(Resolver.prototype,'resolveMx',async()=>[{priority:1,exchange:'aspmx.l.google.com'}]);
@@ -129,14 +129,16 @@ test('3.2.3 · Bots skip an invalid server blocklist entry, keep the valid ones 
 
   process.env.CYBERLEAD_BOT_SUPPRESSION='co1.example, private@@typo; lea@co2.example\nspare@old.example';
   const result = await auditCSV(csv,'Free');
-  assert.deepEqual(sent(result),[['lea@co0.example'],['lea@co0.example']]);
-  assert.match(result.summary,/1 invalid entries skipped/);
+  assert.deepEqual(sent(result),[]);
+  assert.match(result.summary,/No audit or export/);
   assert.equal(log.mock.callCount(),1);
   assert.match(log.mock.calls[0].arguments[0],/positions 2$/);
   assert.doesNotMatch(result.summary+log.mock.calls[0].arguments[0],/typo/);
 
   process.env.CYBERLEAD_BOT_SUPPRESSION='@@@';
-  assert.equal(sent(await auditCSV(csv,'Free'))[0].length,4);
+  assert.deepEqual(sent(await auditCSV(csv,'Free')),[]);
+  process.env.CYBERLEAD_BOT_SUPPRESSION='co1.example, lea@co2.example\nspare@old.example';
+  assert.deepEqual(sent(await auditCSV(csv,'Free')),[['lea@co0.example'],['lea@co0.example']]);
   process.env.CYBERLEAD_BOT_SUPPRESSION='co1.example';
   assert.doesNotMatch((await auditCSV(csv,'Free')).summary,/invalid entries/);
   assert.equal(log.mock.callCount(),2);

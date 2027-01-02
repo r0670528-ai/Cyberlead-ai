@@ -7,7 +7,7 @@ import { execute } from '../netlify/lib/bot-engine.js';
 
 const goodSPF = 'v=spf1 include:_spf.yandex.net ~all', goodDMARC = 'v=DMARC1; p=reject';
 const check = (spf, dmarc=goodDMARC) => Audit.auditDomain('co.example',{lookup:async(name,type)=>(
-  {status:'ok',records:[type==='MX'?'10 mx.example':'"'+(name.startsWith('_dmarc.')?dmarc:spf)+'"']})});
+  {status:'ok',records:[type==='MX'?'10 mx.example':'"'+(name.startsWith('_dmarc.')?dmarc:name==='co.example'?spf:'v=spf1 ip4:192.0.2.1 -all')+'"']})});
 
 test('3.2.4 · Malformed SPF terms never pass and name the exact problem',async()=>{
   for (const [terms,issue] of [
@@ -29,7 +29,7 @@ test('3.2.4 · Malformed SPF terms never pass and name the exact problem',async(
 test('3.2.4 · Valid SPF syntax still passes',async()=>{
   for (const terms of ['include:_spf.yandex.net ~all','  include:_spf.google.com   -all','a mx ptr -all',
     'a:mail.co.example/24 mx/24//64 a//64 -all','ip4:192.0.2.0/24 ip4:192.0.2.1 ip6:2001:db8::/32 ip6:::1 -all',
-    '+a ?mx INCLUDE:SPF.Example.COM. ~ALL','exists:%{i}._spf.%{d2} -all','include:%{ir}.%{v}.%{d}.spf.example ~all',
+    '+a ?mx INCLUDE:SPF.Example.COM. ~ALL','exists:%{i}._spf.%{d2} -all','include:spf.example ~all',
     'mx exp=explain.co.example x-note=anything -all']) {
     const {spf,verdict} = await check('v=spf1 '+terms);
     assert.deepEqual([spf.status,spf.issue,verdict],['ok',undefined,'ok'],terms);
@@ -93,7 +93,7 @@ test('3.2.4 · Tags and reply outcomes veto without holding ordinary labels',()=
     }
     for (const value of ['Spam complaint','Bounced']) expect({[name]:value},'Excluded');
     for (const value of ['','VIP; SaaS','Interested','Not interested','No reply','Replied','Customer','Not unsubscribed','не отписался','Subscribed','Unknown','Remote-first']) {
-      expect({[name]:value},'Ready');
+      expect({[name]:value},name.endsWith('Status') && value!=='Subscribed'?'Manual Review':'Ready');
     }
     expect({'Email Status':'',[name]:'verified'},'Manual Review');
   }
@@ -113,10 +113,10 @@ test('3.2.4 · Catch All Email is held',()=>{
   }
 });
 
-test('3.2.4 · Future verification dates are invalid, with one day of time zone tolerance',()=>{
-  for (const value of ['2099-01-01','2027-01-15','2026-12-29','12/30/2026','2026-12-28T12:00:01Z']) {
+test('3.2.4 · Future verification dates are invalid, without a future-date allowance',()=>{
+  for (const value of ['2026-12-28','2099-01-01','2027-01-15','2026-12-29','12/30/2026','2026-12-28T12:00:01Z']) {
     assert(expect({'Last Verified':value},'Manual Review').invalidDate,value);
     assert(expect({'Last Verified':'2026-12-01','Email Verified At':value},'Manual Review').invalidDate,value);
   }
-  for (const value of ['2026-12-27','2026-12-28','2026-12-01','12/01/2026','']) expect({'Last Verified':value},'Ready');
+  for (const value of ['2026-12-27','2026-12-01','12/01/2026','']) expect({'Last Verified':value},'Ready');
 });

@@ -41,7 +41,7 @@ function campaignHeld() {
 }
 
 function exportsPaused() {
-  return Boolean(state.catchError || AgencySettings.loadError || state.agencyPending || state.workspaceError ||
+  return Boolean((state.input && !permittedExport('review')) || state.catchError || AgencySettings.loadError || state.agencyPending || state.workspaceError ||
     state.pendingDraft || state.loadingStop || state.stopError || mxJob);
 }
 
@@ -58,6 +58,7 @@ function resetWorkspaceImport() {
   byId('dry-output').replaceChildren();
   byId('provider-filter').value = '';
   status('mx-status', '');
+  status('sample-status', '');
 }
 
 function renderWorkspaceState() {
@@ -65,9 +66,7 @@ function renderWorkspaceState() {
   byId('launch-pack').disabled = !proTools() || exportsPaused() || campaignHeld() || !campaignRows().length;
   byId('review-sample').disabled = exportsPaused() || !state.rows.length;
   byId('save-snapshot').disabled = exportsPaused() || !state.counts?.Ready || state.input?.sample;
-  byId('verify-mx').disabled = Boolean(mxJob) || state.loadingStop || state.stopError || !state.rows.some((row) =>
-    row.emailDomain && (row.status === 'Ready' || row.code === 'mx-pending' ||
-      (row.status === 'Manual Review' && row.mx?.status === 'error')));
+  byId('verify-mx').disabled = Boolean(mxJob) || state.loadingStop || state.stopError || !state.rows.some(Shield.mxCandidate);
   byId('cancel-mx').hidden = !mxJob;
   renderGuided();
   globalThis.refreshV25?.();
@@ -353,14 +352,22 @@ function selectWorkspace(id) {
   state.workspaceError = false;
   status('storage-warning', '');
   profileId = id;
-  byId('warm-bounce').value = byId('shield-bounce').value = '';
+  // Report branding, costing and live mailbox data belong to this session's
+  // client. Never use another client's assumptions as the next profile's defaults.
+  for (const key of ['warm-active','warm-pause','warm-last','warm-target','warm-bounce','shield-bounce',
+    'sim-raw','sim-catch','roi-credit','roi-cost','agency-brand']) {
+    const field = byId(key);
+    field.value = field.defaultValue;
+  }
+  byId('agency-logo').value = '';
+  agencyLogo = '';
+  status('report-status', '');
   byId('dns-domain').value = '';
   byId('dns-results').replaceChildren();
   status('dns-status', '');
   status('pace-status', '');
   globalThis.lastSendingAudit = null;
   byId('dry-template').value = byId('snippet-subject').value = copyInput.value = '';
-  byId('spin-output').value = '';
   changedCopy();
   stopJob++;
   state.pastedStop = entries;
@@ -469,9 +476,6 @@ async function compareFile(file) {
 }
 
 function refreshPlatform() {
-  const name = PLATFORM_NAMES[byId('platform').value];
-  const provider = byId('provider-filter').value;
-  document.querySelector('[data-export="instantly"]').textContent = 'Export for ' + name + (provider ? ' · ' + provider : ' (Campaign Ready CSV)');
   updateExportButtons();
   renderPlanner();
   renderWorkspaceState();
@@ -504,9 +508,7 @@ async function checkBatchMX() {
     status('mx-status', 'Demo uses example MX records only. Load a real CSV to run live DNS checks.');
     return;
   }
-  const domains = [...new Set(state.rows.filter((row) => row.emailDomain &&
-     (row.status === 'Ready' || row.code === 'mx-pending' ||
-       (row.status === 'Manual Review' && row.mx?.status === 'error'))).map((row) => row.emailDomain))];
+  const domains = [...new Set(state.rows.filter(Shield.mxCandidate).map((row) => row.emailDomain))];
   if (!domains.length) return;
   const controller = new AbortController();
   mxJob = controller;
@@ -545,6 +547,8 @@ async function checkBatchMX() {
 async function checkSendingDomain() {
   const results = byId('dns-results');
   const host = Audit.domain(byId('dns-domain').value.trim());
+  globalThis.lastSendingAudit = null;
+  globalThis.refreshV25?.();
   results.replaceChildren();
   if (!host) {
     status('dns-status', 'Enter a valid sending domain, such as example.com.', true);
@@ -554,11 +558,14 @@ async function checkSendingDomain() {
   const field = byId('dns-domain');
   button.disabled = field.disabled = true;
   status('dns-status', 'Checking records for ' + host + '…');
-  const report = await Audit.auditDomain(host);
-  if (Audit.domain(field.value.trim()) !== host) {
-    button.disabled = field.disabled = false;
+  let report;
+  try {
+    report = await Audit.auditDomain(host);
+  } catch {
+    status('dns-status','DNS verification failed. Check the domain and retry.',true);
     return;
-  }
+  } finally { button.disabled = field.disabled = false; }
+  if (Audit.domain(field.value.trim()) !== host) return;
   globalThis.lastSendingAudit = { host, ...report };
   const { mx, spf, dmarc } = report;
   globalThis.trackSendingDomain?.(host, report);
@@ -571,7 +578,7 @@ async function checkSendingDomain() {
       spf.qualifier === '~' ? 'Found · ~all specifies soft fail.' : 'Review · No -all or ~all mechanism.',
     dmarc.status === 'unknown' ? unavailable : dmarc.status === 'missing' ? 'Missing · No direct DMARC record. A parent policy may apply.' :
       dmarc.multiple ? 'Review · Multiple DMARC records.' : !dmarc.policy ? 'Review · No recognized DMARC policy.' :
-        (dmarc.strict && !dmarc.issue ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict ? ' · enforced' : ' · full enforcement required') +
+        (dmarc.strict && !dmarc.issue ? 'Pass · ' : 'Review · ') + 'p=' + dmarc.policy + (dmarc.strict && !dmarc.issue ? ' · enforced' : ' · full enforcement required') +
           (dmarc.issue ? ' · ' + dmarc.issue : ''),
   ];
 
@@ -583,7 +590,6 @@ async function checkSendingDomain() {
     results.append(term, detail);
   });
   status('dns-status', 'DNS results for ' + host + '. Record presence alone does not establish delivery readiness.');
-  button.disabled = field.disabled = false;
   globalThis.refreshV25?.();
 }
 
@@ -629,8 +635,10 @@ async function runDry() {
   if (!rows.length || exportsPaused()) return;
   invalidateDryRun();
   byId('run-dry').disabled = true;
-  const run = { template, rows, index: 0 };
+  const subject = byId('snippet-subject').value.trim();
+  const run = { template, rows, index: 0, clean:false };
   dryResults = run;
+  updateDiagnostics();
   let flagged = 0;
   let long = 0;
   let copy = 0;
@@ -643,12 +651,15 @@ async function runDry() {
     }
     const row = rows[index];
     const result = LaunchQA.dryRun(template, row, headers, records[row.index]);
-    if (result.issues.length) flagged++;
-    if (result.words >= 90) long++;
-    if (result.matches.length) copy++;
+    const title = subject && LaunchQA.dryRun(subject, row, headers, records[row.index]);
+    if (result.issues.length || !result.words || (title && (!title.words || title.issues.length))) flagged++;
+    if (result.words >= 90 || title?.words >= 90) long++;
+    if (result.score || title?.score) copy++;
   }
+  run.clean = !flagged && !long && !copy;
+  updateDiagnostics();
   status('dry-status', format(rows.length) + ' previews · ' + format(flagged) + ' with template or AI errors · ' +
-    format(long) + ' at 90 words or more · ' + format(copy) + ' with flagged phrases.');
+    format(long) + ' at 90 words or more · ' + format(copy) + ' with copy risk.');
   byId('run-dry').disabled = false;
   renderDryRun();
 }
@@ -721,6 +732,7 @@ byId('compare-file').addEventListener('change', (event) => {
 });
 byId('review-sample').addEventListener('click', () => {
   try {
+    if (exportsPaused() || !permittedExport('review')) return;
     const sample = LaunchQA.reviewSample(state.rows);
     const data = sample.map((row) => [String(row.index + 2), statusLabel(row.status),
       row.code === 'suppression' ? '' : row.data.company, row.code === 'suppression' ? '' : row.data.title, row.reasons.join('; ')]);

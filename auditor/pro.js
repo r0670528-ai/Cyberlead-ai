@@ -175,7 +175,7 @@
   byId('open-next').onclick = () => selectOpener(cursor + 1);
   byId('inspect-opener').onclick = () => {
     copyInput.value = openers[cursor].data.opener;
-    changedCopy();
+    changedCopy(openers[cursor].index);
     copyInput.focus();
   };
   function snippet() {
@@ -186,7 +186,7 @@
       (copyReport.words <= rules.maxWords ? 'Under 90 words' : 'Shorten to 89 words') : 'Paste copy to score it.';
   }
   globalThis.refreshSnippet = snippet;
-  byId('snippet-subject').oninput = () => { resetSeeds(); updateDiagnostics(); snippet(); };
+  byId('snippet-subject').oninput = () => { invalidateDryRun(); resetSeeds(); updateDiagnostics(); snippet(); };
 
   function hygiene() {
     byId('schema-label').textContent = (state.input?.schema || '') + ' · schema hint';
@@ -283,6 +283,7 @@
       } catch { status('pace-status','Session only. Browser storage unavailable.',true); }
     }
     renderPlanner();
+    updateDiagnostics();
     simulate();
   }
   for(const field of plannerInputs) {

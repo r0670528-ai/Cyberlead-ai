@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { connectLambda, getStore } from '@netlify/blobs';
 
-export const footer = 'Verified by CyberLead AI · cyberleadai.com';
+export const footer = 'Verified by CyberLead AI · cyberlead.netlify.app';
 export const watermark = (text, tier) => tier==='Free' ? text+'\n\n'+footer : text;
 
 // Conditional writes keep a single bounded bucket per account across cold starts.
@@ -28,7 +28,7 @@ export function account(event, network, identity, requestId) {
   for (const tier of ['Pro','Agency']) {
     const type = tier.toUpperCase();
     const entries = (process.env['CYBERLEAD_'+type+'_KEYS'] || '').split(/[,\s]+/);
-    const pattern = new RegExp('^CL-'+type+'-[a-zA-Z0-9_-]{4,128}$');
+    const pattern = new RegExp('^CL-'+type+'-[a-zA-Z0-9_-]{24,128}$');
     for (const entry of entries) if (pattern.test(entry)) keys.push({tier, digest:hash('license:'+entry)});
   }
   let state;

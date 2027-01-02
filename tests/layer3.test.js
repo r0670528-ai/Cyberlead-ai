@@ -9,7 +9,7 @@ import * as Proof from '../core/proof.js';
 const headers = ['Email','First Name','Last Name','Company','LinkedIn URL','Email Status','Catch All','Domain Status','Last Verified','MX Host','Job Title','Opener','Source URL'];
 const link = 'https://www.linkedin.com/in/ana-l/?utm_source=csv&trk=hello%3Dyes&q=thing';
 const inputs = [
-  ['ana@drift.example','Анна 🚀','López','Drift, "A" LLC',link,'verified','','','','aspmx.l.google.com','VP Sales','First line\r\n"second" line','https://drift.example/open'],
+  ['ana@drift.example','Анна 🚀','López','Drift, "A" LLC',link,'verified','','valid','','aspmx.l.google.com','VP Sales','First line\r\n"second" line','https://drift.example/open'],
   ['test@other.example','Ann','A','Other Inc.','http://linkedin.com/in/ana-l'],
   ['sam@cove.example','SAM','LI','Cove GmbH','https://linkedin.com/company/cove','Verified','true'],
   ['support@wind.example','Cy','Tan','Wind'],
@@ -17,7 +17,7 @@ const inputs = [
   ['name@expired.example','Alice','Ko','Example','','','','','2021-01-01'],
   ['name@invalid.example','Alice','Ko','Example','','Invalid'],
   ['name@optout.example','Alice','Ko','Example','','Catch-all'],
-  ['r@clean.example','RILEY','DOE','Example Ltd.','https://linkedin.com/in/riley-1','','','','','my.mail.protection.outlook.com'],
+  ['r@clean.example','RILEY','DOE','Example Ltd.','https://linkedin.com/in/riley-1','verified','','valid','','my.mail.protection.outlook.com'],
   ['a@lost.example','Hari','Lee','Company Inc','','','','NXDOMAIN'],
   ['s@test.example','Sara','Li','Smith Co.','https://linkedin.com/company/test','','','','','','Director','I hope this email finds you well.','https://test.example'],
   ['a@mailinator.com','Kate','Ko','Example'],
@@ -74,7 +74,7 @@ test('only eligible contacts in campaigns and isolated quarantine',()=>{
     assert.equal(Audit.buildExport(rows,'instantly',false,'instantly',provider).data.length,1);
   }
   const quarantine=Audit.buildExport(rows,'quarantine',false);
-  assert.deepEqual(quarantine.data.map(r=>r[0]),['sam@cove.example','support@wind.example']);
+  assert.deepEqual(quarantine.data.map(r=>r[0]),['sam@cove.example','support@wind.example','name@expired.example']);
   assert.ok(rows[2].catchScore >= 50);
   for(const type of ['clay','review','quarantine']) assert.ok(!Audit.checkedCSV(Audit.CSV,Audit.buildExport(rows,type,true)).csv.includes('optout.example'));
 });
@@ -131,7 +131,7 @@ test('copy and fallback safety, anonymous client cards',()=>{
 });
 
 test('cooperative import preserves cross-batch conflicts and whole-file results',()=>{
-  const input = Array.from({length: 300},(_,i)=>['a'+i+'@site.example','Ada','Team','']);
+  const input = Array.from({length: 300},(_,i)=>['a'+i+'@site.example','Ada','Team','valid']);
   input.push(['a0@site.example','Ada','Team','Invalid']);
   const args = [input,Audit.detect(['Email','First Name','Company','Email Status']),{cap:2},Audit.suppression([])];
   const steps = Audit.auditSteps(...args);

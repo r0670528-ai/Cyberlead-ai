@@ -26,6 +26,7 @@ export async function auditDomain(domain, { timeout = 1100, tries = 1, deadlineM
   const timer = deadlineMs === undefined ? undefined : setTimeout(() => resolver.cancel(), deadlineMs);
   try {
     return await assessDomain(domain, {
+      deadlineMs,
       selectors: selector ? [selector] : ['default','google','selector1','selector2','s1','s2','k1'],
       lookup: (name,type) => resolve(resolver,name,type),
     });

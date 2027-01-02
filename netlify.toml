@@ -8,6 +8,7 @@
   for = "/*"
   [headers.values]
     Content-Security-Policy = "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; script-src-elem 'self' 'sha256-BkKP2XO6WOEc3kXOiLr2ZoY83hamalKjPY9xBcbXVuw='; script-src-attr 'none'; style-src-elem 'self' 'unsafe-inline'; style-src-attr 'none'; style-src 'self' 'sha256-K2Ap0ZAsMd822phGgoF3VfRZzK2fPi57JknnyBruzTQ='; font-src 'self'; img-src 'self' data:; connect-src 'self' https://cloudflare-dns.com/dns-query; worker-src 'none'; frame-src 'none'; frame-ancestors 'none'"
+    Strict-Transport-Security = "max-age=31536000"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
     X-Frame-Options = "DENY"
@@ -28,6 +29,10 @@
   to = "/.netlify/functions/web-access"
   status = 200
   force = true
+  [redirects.rate_limit]
+    window_limit = 12
+    window_size = 60
+    aggregate_by = ["ip", "domain"]
 
 [[redirects]]
   from = "/api/telegram"
@@ -40,6 +45,16 @@
   to = "/.netlify/functions/slack"
   status = 200
   force = true
+
+[[redirects]]
+  from = "/privacy"
+  to = "/privacy.html"
+  status = 200
+
+[[redirects]]
+  from = "/terms"
+  to = "/terms.html"
+  status = 200
 
 [[redirects]]
   from = "/auditor"

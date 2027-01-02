@@ -31,7 +31,7 @@ function check(label,actual,want){
 }
 const opt={normalize:true,cleanFirst:true,cleanCompany:true,cap:1,now:Date.UTC(2026,11,1)};
 const H=['Email','First Name','Company Name','Email Status','Last Name','LinkedIn URL','Website','Opener','source_url','Contact ID','Domain Status','MX Host','Job Title'];
-const one=(i,changes={})=>Object.assign(['anna@co'+i+'.example','ANNA','Team "'+i+'", GmbH','valid','Müller','https://www.linkedin.com/in/x'+i+'?v=3&a=b','','','','id'+i,'','','CEO'],changes);
+const one=(i,changes={})=>Object.assign(['anna@co'+i+'.example','ANNA','Team "'+i+'", GmbH','valid','Müller','https://www.linkedin.com/in/x'+i+'?v=3&a=b','','','','id'+i,'valid','','CEO'],changes);
 const audit=(data,opts={},stop=[],headers=H)=>run(data,detect(headers),{...opt,...opts},suppression(stop));
 const exportAs=(rows,p='instantly',kind='instantly')=>checkedCSV(CSV,buildExport(rows,kind,true,p)).csv;
 const read=csv=>CSV.parse(csv,{delimiter:','}).data;
@@ -84,7 +84,7 @@ check('warmup pause',SpamShield.warmupReadiness({activeDays:30,pauseDays:14,last
 for(const [value,want] of [['0 .','null'],['0 mx.mail.protection.outlook.com.','Microsoft 365 / EOP'],['10 aspmx.l.google.com.','Google Workspace'],['10 example.org.','Other'],['','missing']]){
  const result=mxResult({status:'ok',records:value?[value]:[]});check('mx '+value,result.provider||result.status,want);
 }
-for(const [spf,dmarc,want] of [['-all','reject','ok'],['~all','none','warning'],['+all','reject','warning'],['-all','quarantine; pct=50','warning'],['-all','reject; p=none','warning']]){
+for(const [spf,dmarc,want] of [['a -all','reject','ok'],['~all','none','warning'],['+all','reject','warning'],['-all','quarantine; pct=50','warning'],['-all','reject; p=none','warning']]){
  const r=await Audit.auditDomain('co.example',{lookup:async(n,t)=>({status:'ok',records:[t==='MX'?'10 mx.example':n.startsWith('_dmarc.')?'v=DMARC1; p='+dmarc:'v=spf1 '+spf]})});
  check('policy '+spf+dmarc,r.verdict,want);
 }
@@ -156,7 +156,7 @@ await view.importSuppression({name:'fixture.csv',text:async()=>'Email,Domain\r\n
 check('broken quotes stop',state.stopError,true);
 await view.importSuppression({name:'fixture.csv',text:async()=>'Name,Email\r\nanna@co1.example'});
 check('shifted suppression columns stop',state.stopError,true);
-const withDkim=async value=>Audit.auditDomain('co.example',{selectors:['s1'],lookup:async(n,t)=>({status:'ok',records:t==='MX'?['10 mx.example']:n.startsWith('_dmarc.')?[['v=DMARC1; ','p=reject']]:n.startsWith('s1.')?value:['v=spf1 -all']})});
+const withDkim=async value=>Audit.auditDomain('co.example',{selectors:['s1'],lookup:async(n,t)=>({status:'ok',records:t==='MX'?['10 mx.example']:n.startsWith('_dmarc.')?[['v=DMARC1; ','p=reject']]:n.startsWith('s1.')?value:['v=spf1 mx -all']})});
 check('DKIM empty',(await withDkim(['v=DKIM1; p='])).verdict,'warning');
 check('DKIM absent',(await withDkim([])).verdict,'warning');
 check('DKIM field present',(await withDkim([['v=DKIM1; ','p=QUJDRA==']])).dkim[0].status,'published');
@@ -170,7 +170,8 @@ const refs=new Set(Array.from(scripts.matchAll(/\bbyId\('([^']+)'\)/g),m=>m[1]))
 console.log('DOM IDs',domIds.length,'unique',new Set(domIds).size,'static references',refs.size,'unresolved',[...refs].filter(k=>!domIds.includes(k)));
 // Instantiate Netlify handlers with in-memory Blobs, test-only env, fake Telegram/Slack transports.
 import {registerHooks} from 'node:module';
-import {createHmac} from 'node:crypto';
+import {createHmac,randomBytes} from 'node:crypto';
+const licenseFixture='CL-PRO-'+randomBytes(13).toString('hex');
 const memory=new Map();
 globalThis.fixtureStore={
  get:async k=>memory.get(k),
@@ -179,7 +180,7 @@ globalThis.fixtureStore={
  setJSON:async(k,v)=>{memory.set(k,v);return {modified:true}}
 };
 registerHooks({resolve(id,ctx,next){if(id==='@netlify/blobs')return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent('export const getStore=()=>globalThis.fixtureStore,connectLambda=()=>{}')};return next(id,ctx)}});
-Object.assign(process.env,{TELEGRAM_BOT_TOKEN:'dummy',TELEGRAM_WEBHOOK_SECRET:'fixture',ADMIN_CHAT_ID:'144',SLACK_SIGNING_SECRET:'fixture',SLACK_BOT_TOKEN:'dummy',CYBERLEAD_PRO_KEYS:'CL-PRO-TEST',CYBERLEAD_AGENCY_KEYS:''});
+Object.assign(process.env,{TELEGRAM_BOT_TOKEN:'dummy',TELEGRAM_WEBHOOK_SECRET:'fixture',ADMIN_CHAT_ID:'144',SLACK_SIGNING_SECRET:'fixture',SLACK_BOT_TOKEN:'dummy',CYBERLEAD_PRO_KEYS:licenseFixture,CYBERLEAD_AGENCY_KEYS:''});
 const tg=await src('netlify/functions/telegram.js'),slack=await src('netlify/functions/slack.js'),bg=await src('netlify/functions/slack-files-background.js');
 const messages=[],uploads=[];
 let example=CSV.unparse([H,one(1),one(2,{3:'do_not_mail'}),one(3,{3:'invalid'})]);
@@ -226,11 +227,29 @@ for(const name of ['Telegram','Slack']) {
  for(const csv of uploads) assert.deepEqual(CSV.parse(csv).data.slice(1).map(r=>r[0]),[control[0]],name);
  console.log(name,'consent regression passed in both CSV uploads');
 }
-check('slack pro activation',(await slash('auth CL-PRO-TEST',30)).text.includes('Pro activated'),true);
+check('slack pro activation',(await slash('auth '+licenseFixture,30)).text.includes('Pro activated'),true);
 const paid=await slash('check Hi Anna',31);
 check('slack paid text',paid.text.includes('Spam risk')&&!paid.text.includes('Verified by'),true);
-await tgCall(30,'/auth CL-PRO-TEST');await tgCall(31,'/check Hi Anna');
+await tgCall(30,'/auth '+licenseFixture);await tgCall(31,'/check Hi Anna');
 check('tg paid text',messages.at(-1).includes('Spam risk')&&!messages.at(-1).includes('Verified by'),true);
+const {account}=await src('netlify/lib/bot-access.js');
+for(const channel of ['tg','slack']){
+  const user=id=>account({},channel,'fixture-client',id);
+  process.env.CYBERLEAD_PRO_KEYS='CL-PRO-short';
+  assert.equal(await user(1).activate('CL-PRO-short'),'No licenses configured.');
+  process.env.CYBERLEAD_PRO_KEYS=licenseFixture;
+  assert.equal(await user(1).tier(),'Free');
+  for(let id=1;id<=8;id++) assert.equal(await user(id).activate('invalid'),'Invalid license key.');
+  assert.match(await user(9).activate(licenseFixture),/Too many attempts/);
+  assert.equal(await user(10).tier(),'Free');
+  const other=id=>account({},channel,'fixture-other',id);
+  assert.match(await other(10).activate(licenseFixture),/Pro activated/);
+  assert.equal(await other(11).tier(),'Pro');
+  process.env.CYBERLEAD_PRO_KEYS=licenseFixture+'A';
+  assert.equal(await other(12).tier(),'Free');
+  process.env.CYBERLEAD_PRO_KEYS=licenseFixture;
+}
+console.log('Bot key length, activation, isolation, throttling, persistence and revocation passed');
 const dom={};
 const sample=vm.runInNewContext(app.slice(app.indexOf('const SAMPLE_HEADERS'),app.indexOf('const state ='))+'\n'+extract('loadSample')+'\nloadSample(false)',{parseLeadCSV:csv=>{dom.sample=csv},csvEngine:CSV});
 const demo=view.leadTable(CSV.parse(dom.sample));

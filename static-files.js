@@ -1,7 +1,8 @@
 // Both preview and Netlify serve only these files. Functions stay outside the web root.
 export const files = new Map([
   ['/', 'index.html'], ['/auditor', 'auditor/index.html'], ['/auditor/', 'auditor/index.html'],
-  ...['index.html', 'auditor/index.html', 'styles.css', 'favicon.svg', 'og-preview.png',
+  ['/privacy', 'privacy.html'], ['/terms', 'terms.html'],
+  ...['index.html', 'privacy.html', 'terms.html', 'auditor/index.html', 'styles.css', 'robots.txt', 'favicon.svg', 'og-preview.png',
     'assets/vendor/three-0.179.1/three.module.min.js', 'assets/vendor/three-0.179.1/three.core.min.js',
     'assets/vendor/three-0.179.1/LICENSE', 'assets/fonts/inter-LICENSE.txt', 'assets/fonts/jetbrains-mono-LICENSE.txt',
     'app.js', 'qa.js', 'workspace.js', 'core/auditorEngine.js', 'core/csv.js', 'core/dns.js', 'core/spamShield.js',
